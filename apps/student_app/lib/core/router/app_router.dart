@@ -1,0 +1,40 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/screens/login_screen.dart';
+import '../../features/auth/screens/registration_screen.dart';
+import '../../features/auth/screens/splash_screen.dart';
+import '../../features/navigation/main_shell_screen.dart';
+
+class AppRoutes {
+  const AppRoutes._();
+
+  static const splash = '/';
+  static const login = '/login';
+  static const register = '/register';
+  static const menu = '/menu';
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: AppRoutes.splash,
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (_, __) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (_, __) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        builder: (_, __) => const RegistrationScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.menu,
+        builder: (_, __) => const MainShellScreen(),
+      ),
+    ],
+  );
+});
