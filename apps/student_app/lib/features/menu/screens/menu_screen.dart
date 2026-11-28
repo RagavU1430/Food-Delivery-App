@@ -159,7 +159,7 @@ class MenuScreen extends ConsumerWidget {
                         subscription: activeSub,
                         onSubscribe: summaryItems.isEmpty
                             ? null
-                            : () => _showSubscribeMealPicker(
+                            : () => _showFixedMealSubscribeSheet(
                                   context,
                                   ref,
                                   mealType: selectedTab,
@@ -172,19 +172,11 @@ class MenuScreen extends ConsumerWidget {
                                     .read(commerceControllerProvider.notifier)
                                     .resumeSubscription(activeSub.id);
                               },
-                        onManage: summaryItems.isEmpty || activeSub == null
+                        onManage: activeSub == null
                             ? null
-                            : () {
-                                final subItem = summaryItems.firstWhere(
-                                  (i) => i.id == activeSub.menuItemId,
-                                  orElse: () => summaryItems.first,
-                                );
-                                showItemDetailBottomSheet(
-                                  context,
-                                  ref,
-                                  item: subItem,
-                                );
-                              },
+                            : () => ref
+                                .read(mainShellTabIndexProvider.notifier)
+                                .state = 1,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Row(
@@ -245,7 +237,7 @@ class MenuScreen extends ConsumerWidget {
                                   BorderRadius.circular(AppSpacing.chipRadius),
                             ),
                             child: Text(
-                              'Tap to subscribe',
+                              'Fixed by Admin',
                               style: AppTheme.labelSmall,
                             ),
                           ),
@@ -297,82 +289,26 @@ class MenuScreen extends ConsumerWidget {
     );
   }
 
-  void _showSubscribeMealPicker(
+  void _showFixedMealSubscribeSheet(
     BuildContext context,
     WidgetRef ref, {
     required MealType mealType,
     required List<MenuItem> items,
   }) {
-    if (items.length == 1) {
-      showItemDetailBottomSheet(context, ref, item: items.first);
-      return;
-    }
-
+    final planAnchorItem = items.first;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.cardSurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Subscribe for ${mealType.displayName}',
-                  style: AppTheme.sectionHeading,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Choose your default daily ${mealType.displayName.toLowerCase()} dish. You can change or cancel individual days anytime.',
-                  style: AppTheme.caption,
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 340),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final item = items[i];
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                        leading: VegNonVegMark(isVeg: item.isVeg, size: 14),
-                        title: Text(
-                          item.name,
-                          style: AppTheme.body
-                              .copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          '${item.servingQty} • ${item.calories} kcal',
-                          style: AppTheme.caption,
-                        ),
-                        trailing: Text(
-                          '₹${item.price}/day',
-                          style: AppTheme.body.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          showItemDetailBottomSheet(context, ref, item: item);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (ctx) => _FixedMealSubscribeSheetBody(
+        mealType: mealType,
+        items: items,
+        anchorItem: planAnchorItem,
+        parentContext: context,
+      ),
     );
   }
 
@@ -896,7 +832,7 @@ class _HorizontalMealCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              item.isAvailable ? 'Select' : 'Closed',
+                              item.isAvailable ? 'View' : 'Closed',
                               style: AppTheme.labelSmall.copyWith(
                                 color: item.isAvailable
                                     ? AppColors.textPrimary
@@ -1407,6 +1343,263 @@ class _CategorySubscribeCta extends StatelessWidget {
       label: 'Subscribe for ${mealType.displayName}',
       icon: Icons.autorenew_rounded,
       onPressed: onSubscribe,
+    );
+  }
+}
+
+class _FixedMealSubscribeSheetBody extends ConsumerStatefulWidget {
+  const _FixedMealSubscribeSheetBody({
+    required this.mealType,
+    required this.items,
+    required this.anchorItem,
+    required this.parentContext,
+  });
+
+  final MealType mealType;
+  final List<MenuItem> items;
+  final MenuItem anchorItem;
+  final BuildContext parentContext;
+
+  @override
+  ConsumerState<_FixedMealSubscribeSheetBody> createState() =>
+      _FixedMealSubscribeSheetBodyState();
+}
+
+class _FixedMealSubscribeSheetBodyState
+    extends ConsumerState<_FixedMealSubscribeSheetBody> {
+  bool _startTomorrow = false;
+  int? _durationDays;
+
+  Future<void> _activate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startDate =
+        _startTomorrow ? today.add(const Duration(days: 1)) : today;
+    final endDate = _durationDays == null
+        ? null
+        : startDate.add(Duration(days: _durationDays! - 1));
+
+    final ok = await ref
+        .read(commerceControllerProvider.notifier)
+        .activateSubscription(
+          item: widget.anchorItem,
+          startDate: startDate,
+          endDate: endDate,
+        );
+    if (!mounted) return;
+    Navigator.of(context).pop();
+
+    if (widget.parentContext.mounted) {
+      final commerce = ref.read(commerceControllerProvider);
+      ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '${widget.mealType.displayName} subscription active (₹${widget.anchorItem.price}/day).'
+                : (commerce.errorMessage ?? 'Could not activate subscription.'),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final commerce = ref.watch(commerceControllerProvider);
+    final price = widget.anchorItem.price;
+    final lowFunds = commerce.summary.balance < price;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenPadding,
+          14,
+          AppSpacing.screenPadding,
+          AppSpacing.sm,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Subscribe for ${widget.mealType.displayName}',
+              style: AppTheme.sectionHeading,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Fixed daily menu set by Admin. Only Admin can modify the menu.',
+              style: AppTheme.caption,
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'TODAY\'S ${widget.mealType.displayName.toUpperCase()} MENU',
+                        style: AppTheme.labelSmall.copyWith(
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                      Text(
+                        '₹$price/day',
+                        style: AppTheme.body.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ...widget.items.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        children: [
+                          VegNonVegMark(isVeg: item.isVeg, size: 12),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              item.name,
+                              style: AppTheme.body.copyWith(fontSize: 13),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              item.servingQty,
+                              style: AppTheme.caption,
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Start Today'),
+                  selected: !_startTomorrow,
+                  onSelected: (_) => setState(() => _startTomorrow = false),
+                  selectedColor: AppColors.primaryTint,
+                ),
+                ChoiceChip(
+                  label: const Text('Start Tomorrow'),
+                  selected: _startTomorrow,
+                  onSelected: (_) => setState(() => _startTomorrow = true),
+                  selectedColor: AppColors.primaryTint,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Ongoing'),
+                  selected: _durationDays == null,
+                  onSelected: (_) => setState(() => _durationDays = null),
+                  selectedColor: AppColors.primaryTint,
+                ),
+                ChoiceChip(
+                  label: const Text('7 Days'),
+                  selected: _durationDays == 7,
+                  onSelected: (_) => setState(() => _durationDays = 7),
+                  selectedColor: AppColors.primaryTint,
+                ),
+                ChoiceChip(
+                  label: const Text('30 Days'),
+                  selected: _durationDays == 30,
+                  onSelected: (_) => setState(() => _durationDays = 30),
+                  selectedColor: AppColors.primaryTint,
+                ),
+              ],
+            ),
+            if (lowFunds) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                  border: Border.all(
+                    color: AppColors.warning.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 18,
+                      color: AppColors.warning,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Wallet balance is ₹${commerce.summary.balance}. Add money so daily ₹$price meals confirm automatically.',
+                        style: AppTheme.caption.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            PrimaryButton(
+              label: 'Activate ${widget.mealType.displayName} Subscription',
+              icon: Icons.autorenew_rounded,
+              isLoading: commerce.isMutating,
+              onPressed: _activate,
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'Back to Menu',
+                style: AppTheme.caption.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

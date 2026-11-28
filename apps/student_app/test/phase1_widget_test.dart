@@ -251,7 +251,7 @@ void main() {
     });
   });
 
-  testWidgets('LoginScreen shows phone field and Send OTP button', (tester) async {
+  testWidgets('LoginScreen shows mobile + password login without OTP', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: _testOverrides(),
@@ -265,15 +265,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Student login'), findsOneWidget);
-    expect(find.text('Send OTP'), findsOneWidget);
+    expect(find.text('Send OTP'), findsNothing);
+    expect(find.text('Email address'), findsNothing);
+    expect(find.text('Sign In'), findsWidgets);
+    expect(find.text('Create Account'), findsOneWidget);
 
-    await tester.tap(find.text('Send OTP'));
+    await tester.tap(find.text('Sign In').last);
     await tester.pump();
 
     expect(
       find.text('Enter a valid 10-digit Indian mobile number'),
       findsOneWidget,
     );
+    expect(
+      find.text('Password must be at least 6 characters'),
+      findsOneWidget,
+    );
+
+    // Switch to Create Account mode and confirm still mobile + password only (no email)
+    await tester.tap(find.text('Create Account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile number'), findsOneWidget);
+    expect(find.text('Email address'), findsNothing);
   });
 
   testWidgets('Returning logged-in user skips login and goes directly to homepage',
@@ -416,6 +429,17 @@ void main() {
     expect(find.text('Swipe Breakfast Meals'), findsOneWidget);
     expect(find.text('Podi Idli').first, findsOneWidget);
     expect(find.text('Macro Split'), findsOneWidget);
+
+    // Tapping Subscribe for Breakfast opens fixed-menu confirmation directly (no dish picker)
+    await tester.tap(find.text('Subscribe for Breakfast'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Choose your default daily breakfast dish. You can change or cancel individual days anytime.'),
+      findsNothing,
+    );
+    expect(find.text('Activate Breakfast Subscription'), findsOneWidget);
+    await tester.tap(find.text('Back to Menu'));
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.text('Currently unavailable'),

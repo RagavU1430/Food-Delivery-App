@@ -12,39 +12,75 @@ import 'commerce_repositories.dart';
 import 'menu_repository.dart';
 
 class SupabaseAuthRepository implements AuthRepository {
-  SupabaseAuthRepository(this._client);
+  SupabaseAuthRepository(this._client, this._sessionStore);
 
   final SupabaseClient _client;
+  final SupabaseSessionStore _sessionStore;
+
+  Future<AuthSessionState> _parseAuthResponse(dynamic data) async {
+    final map = Map<String, dynamic>.from(data as Map);
+    final token = map['token'] as String?;
+    if (token != null && token.isNotEmpty) {
+      await _sessionStore.setToken(token);
+    }
+
+    final profileRaw = map['profile'] as Map<String, dynamic>?;
+    final profile =
+        profileRaw != null ? UserProfile.fromJson(profileRaw) : null;
+    final addrRaw = (map['addresses'] as List<dynamic>?) ?? const [];
+    final addresses = addrRaw
+        .map((r) => DeliveryAddress.fromJson(Map<String, dynamic>.from(r as Map)))
+        .toList();
+
+    return AuthSessionState(
+      isAuthenticated: true,
+      userId: (map['user_id'] as String?) ?? profile?.id,
+      phone: profile?.phone,
+      profile: profile,
+      addresses: addresses,
+    );
+  }
 
   @override
   Future<AuthSessionState> restoreSession() async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
       return const AuthSessionState(isAuthenticated: false);
     }
-    return _loadUserState(user.id, user.phone ?? '');
-  }
-
-  @override
-  Future<void> sendOtp({required String phoneE164}) async {
-    await _client.auth.signInWithOtp(phone: phoneE164);
-  }
-
-  @override
-  Future<AuthSessionState> verifyOtp({
-    required String phoneE164,
-    required String otp,
-  }) async {
-    final response = await _client.auth.verifyOTP(
-      phone: phoneE164,
-      token: otp,
-      type: OtpType.sms,
-    );
-    final user = response.user ?? _client.auth.currentUser;
-    if (user == null) {
-      throw const AuthException('Verification failed. Please try again.');
+    try {
+      final res = await _client.rpc(
+        'mobile_restore_session',
+        params: {'p_token': token},
+      );
+      return await _parseAuthResponse(res);
+    } catch (_) {
+      await _sessionStore.clear();
+      return const AuthSessionState(isAuthenticated: false);
     }
-    return _loadUserState(user.id, user.phone ?? phoneE164);
+  }
+
+  @override
+  Future<AuthSessionState> signInWithPhonePassword({
+    required String phoneE164,
+    required String password,
+  }) async {
+    final res = await _client.rpc(
+      'mobile_sign_in',
+      params: {'p_phone': phoneE164, 'p_password': password},
+    );
+    return _parseAuthResponse(res);
+  }
+
+  @override
+  Future<AuthSessionState> signUpWithPhonePassword({
+    required String phoneE164,
+    required String password,
+  }) async {
+    final res = await _client.rpc(
+      'mobile_sign_up',
+      params: {'p_phone': phoneE164, 'p_password': password},
+    );
+    return _parseAuthResponse(res);
   }
 
   @override
@@ -54,110 +90,76 @@ class SupabaseAuthRepository implements AuthRepository {
     required String phoneE164,
     required DeliveryAddress address,
   }) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
-      throw const AuthException('Session expired. Please login again.');
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
+      throw const AuthException('Session expired. Please sign in again.');
     }
 
-    final profilePayload = UserProfile(
-      id: user.id,
-      name: name.trim(),
-      phone: phoneE164,
-      email: email.trim(),
-    ).toJson();
-
-    await _client.from('profiles').upsert(profilePayload);
-
-    final addressPayload = address
-        .copyWith(userId: user.id, isDefault: true)
-        .toJson(includeId: false);
-
-    await _client.from('addresses').insert(addressPayload);
-
-    return _loadUserState(user.id, phoneE164);
+    final res = await _client.rpc(
+      'mobile_complete_registration',
+      params: {
+        'p_token': token,
+        'p_name': name.trim(),
+        'p_label': address.label.displayName,
+        'p_pg_name': address.pgName.trim(),
+        'p_room_no': address.roomNo.trim(),
+        'p_street': address.street.trim(),
+        'p_area': address.area.trim(),
+        'p_landmark': address.landmark?.trim(),
+        'p_pincode': address.pincode.trim(),
+        'p_lat': address.lat,
+        'p_lng': address.lng,
+      },
+    );
+    return _parseAuthResponse(res);
   }
 
   @override
   Future<void> saveAddress(DeliveryAddress address) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
       throw const AuthException('Not authenticated');
     }
-    if (address.isDefault) {
-      await _client
-          .from('addresses')
-          .update({'is_default': false})
-          .eq('user_id', user.id);
-    }
-    if (address.id.isEmpty) {
-      await _client
-          .from('addresses')
-          .insert(address.copyWith(userId: user.id).toJson(includeId: false));
-    } else {
-      await _client
-          .from('addresses')
-          .update(address.copyWith(userId: user.id).toJson(includeId: false))
-          .eq('id', address.id)
-          .eq('user_id', user.id);
-    }
+    await _client.rpc(
+      'mobile_save_address',
+      params: {
+        'p_token': token,
+        'p_id': address.id.isEmpty ? null : address.id,
+        'p_label': address.label.displayName,
+        'p_pg_name': address.pgName.trim(),
+        'p_room_no': address.roomNo.trim(),
+        'p_street': address.street.trim(),
+        'p_area': address.area.trim(),
+        'p_landmark': address.landmark?.trim(),
+        'p_pincode': address.pincode.trim(),
+        'p_lat': address.lat,
+        'p_lng': address.lng,
+        'p_is_default': address.isDefault,
+      },
+    );
   }
 
   @override
   Future<void> setDefaultAddress(String addressId) async {
-    final user = _client.auth.currentUser;
-    if (user == null) return;
-    await _client
-        .from('addresses')
-        .update({'is_default': false})
-        .eq('user_id', user.id);
-    await _client
-        .from('addresses')
-        .update({'is_default': true})
-        .eq('id', addressId)
-        .eq('user_id', user.id);
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) return;
+    await _client.rpc(
+      'mobile_set_default_address',
+      params: {'p_token': token, 'p_address_id': addressId},
+    );
   }
 
   @override
   Future<void> signOut() async {
-    await _client.auth.signOut();
-  }
-
-  Future<AuthSessionState> _loadUserState(String userId, String phone) async {
-    Map<String, dynamic>? profileRow;
-    try {
-      final ensured = await _client.rpc('ensure_current_user_profile');
-      if (ensured is Map<String, dynamic> && ensured['id'] != null) {
-        profileRow = ensured;
+    final token = await _sessionStore.getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        await _client.rpc('mobile_sign_out', params: {'p_token': token});
+      } catch (_) {
+        // Always clear local token on sign out.
       }
-    } catch (_) {
-      // Fallback to direct select if migration 003 RPC is not applied yet.
     }
-
-    profileRow ??= await _client
-        .from('profiles')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
-
-    final addressRows = await _client
-        .from('addresses')
-        .select()
-        .eq('user_id', userId)
-        .order('is_default', ascending: false);
-
-    final profile =
-        profileRow != null ? UserProfile.fromJson(profileRow) : null;
-    final addresses = (addressRows as List<dynamic>)
-        .map((row) => DeliveryAddress.fromJson(row as Map<String, dynamic>))
-        .toList();
-
-    return AuthSessionState(
-      isAuthenticated: true,
-      userId: userId,
-      phone: profile?.phone.isNotEmpty == true ? profile!.phone : phone,
-      profile: profile,
-      addresses: addresses,
-    );
+    await _sessionStore.clear();
   }
 }
 
@@ -180,43 +182,34 @@ class SupabaseMenuRepository implements MenuRepository {
 }
 
 class SupabaseWalletRepository implements WalletRepository {
-  SupabaseWalletRepository(this._client);
+  SupabaseWalletRepository(this._client, this._sessionStore);
 
   final SupabaseClient _client;
+  final SupabaseSessionStore _sessionStore;
+
+  Future<String> _requireToken() async {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    return token;
+  }
 
   @override
   Future<WalletSummary> fetchWalletSummary({required String userId}) async {
-    final balanceRow = await _client
-        .from('wallet_balances')
-        .select('balance')
-        .eq('user_id', userId)
-        .maybeSingle();
-
-    final scheduledRows = await _client
-        .from('orders')
-        .select('total')
-        .eq('user_id', userId)
-        .eq('status', 'scheduled');
-
-    final limitRow = await _client
-        .from('settings')
-        .select('value')
-        .eq('key', 'topup_limits')
-        .maybeSingle();
-
-    final balance = (balanceRow?['balance'] as num?)?.toInt() ?? 0;
-    final reserved = (scheduledRows as List<dynamic>).fold<int>(
-      0,
-      (sum, row) => sum + ((row['total'] as num?)?.toInt() ?? 0),
+    final token = await _requireToken();
+    final res = await _client.rpc(
+      'app_fetch_wallet_summary',
+      params: {'p_token': token},
     );
-    final limits = limitRow != null && limitRow['value'] is Map<String, dynamic>
-        ? TopUpLimits.fromJson(limitRow['value'] as Map<String, dynamic>)
-        : const TopUpLimits();
-
+    final map = Map<String, dynamic>.from(res as Map);
+    final limitsRaw = map['limits'];
     return WalletSummary(
-      balance: balance,
-      reservedAmount: reserved,
-      limits: limits,
+      balance: (map['balance'] as num?)?.toInt() ?? 0,
+      reservedAmount: (map['reserved'] as num?)?.toInt() ?? 0,
+      limits: limitsRaw is Map<String, dynamic>
+          ? TopUpLimits.fromJson(limitsRaw)
+          : const TopUpLimits(),
     );
   }
 
@@ -224,27 +217,25 @@ class SupabaseWalletRepository implements WalletRepository {
   Future<List<WalletTransaction>> fetchTransactions({
     required String userId,
   }) async {
-    final rows = await _client
-        .from('wallet_transactions')
-        .select()
-        .eq('user_id', userId)
-        .order('created_at', ascending: false);
-
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_transactions',
+      params: {'p_token': token},
+    );
     return (rows as List<dynamic>)
-        .map((r) => WalletTransaction.fromJson(r as Map<String, dynamic>))
+        .map((r) => WalletTransaction.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
   }
 
   @override
   Future<List<PaymentRecord>> fetchPayments({required String userId}) async {
-    final rows = await _client
-        .from('payments')
-        .select()
-        .eq('user_id', userId)
-        .order('created_at', ascending: false);
-
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_payments',
+      params: {'p_token': token},
+    );
     return (rows as List<dynamic>)
-        .map((r) => PaymentRecord.fromJson(r as Map<String, dynamic>))
+        .map((r) => PaymentRecord.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
   }
 
@@ -254,18 +245,16 @@ class SupabaseWalletRepository implements WalletRepository {
     required int amount,
     required PaymentMethod method,
   }) async {
-    final res = await _client.functions.invoke(
-      'create-razorpay-order',
-      body: {
-        'amount': amount,
-        'payment_method': method.name,
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_create_recharge_request',
+      params: {
+        'p_token': token,
+        'p_amount': amount,
+        'p_method': method.name,
       },
     );
-    final data = res.data as Map<String, dynamic>;
-    if (data['error'] != null) {
-      throw Exception(data['error']);
-    }
-    return PaymentRecord.fromJson(data['payment'] as Map<String, dynamic>);
+    return PaymentRecord.fromJson(Map<String, dynamic>.from(row as Map));
   }
 
   @override
@@ -276,8 +265,7 @@ class SupabaseWalletRepository implements WalletRepository {
     String? razorpayPaymentId,
     String? failureReason,
   }) async {
-    // In production, Razorpay webhook updates payments & credits wallet_transactions;
-    // client simply re-fetches verified balance from Postgres.
+    // Wallet credits strictly via verified Razorpay webhook or Admin approval.
     return fetchWalletSummary(userId: userId);
   }
 
@@ -285,44 +273,56 @@ class SupabaseWalletRepository implements WalletRepository {
   Future<List<AppNotificationItem>> fetchNotifications({
     required String userId,
   }) async {
-    final rows = await _client
-        .from('notifications')
-        .select()
-        .eq('user_id', userId)
-        .order('created_at', ascending: false)
-        .limit(50);
-
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_notifications',
+      params: {'p_token': token},
+    );
     return (rows as List<dynamic>)
-        .map((r) => AppNotificationItem.fromJson(r as Map<String, dynamic>))
+        .map(
+          (r) => AppNotificationItem.fromJson(Map<String, dynamic>.from(r as Map)),
+        )
         .toList();
   }
 
   @override
   Future<void> markAllNotificationsRead({required String userId}) async {
-    await _client
-        .from('notifications')
-        .update({'is_read': true})
-        .eq('user_id', userId)
-        .eq('is_read', false);
+    final token = await _requireToken();
+    await _client.rpc(
+      'app_mark_notifications_read',
+      params: {'p_token': token},
+    );
   }
 }
 
 class SupabaseSubscriptionRepository implements SubscriptionRepository {
-  SupabaseSubscriptionRepository(this._client);
+  SupabaseSubscriptionRepository(this._client, this._sessionStore);
 
   final SupabaseClient _client;
+  final SupabaseSessionStore _sessionStore;
+
+  Future<String> _requireToken() async {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    return token;
+  }
+
+  String _dateStr(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   Future<List<MealSubscription>> fetchSubscriptions({
     required String userId,
   }) async {
-    final rows = await _client
-        .from('meal_subscriptions')
-        .select('*, menu_items(name)')
-        .eq('user_id', userId);
-
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_subscriptions',
+      params: {'p_token': token},
+    );
     return (rows as List<dynamic>)
-        .map((r) => MealSubscription.fromJson(r as Map<String, dynamic>))
+        .map((r) => MealSubscription.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
   }
 
@@ -333,38 +333,17 @@ class SupabaseSubscriptionRepository implements SubscriptionRepository {
     required DateTime startDate,
     DateTime? endDate,
   }) async {
-    String dateStr(DateTime d) =>
-        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-    final row = await _client
-        .from('meal_subscriptions')
-        .upsert(
-          {
-            'user_id': userId,
-            'meal_type': item.mealType.name,
-            'menu_item_id': item.id,
-            'daily_price': item.price,
-            'status': 'active',
-            'start_date': dateStr(startDate),
-            'end_date': endDate != null ? dateStr(endDate) : null,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          onConflict: 'user_id,meal_type',
-        )
-        .select('*, menu_items(name)')
-        .single();
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-    if (!startDay.isAfter(today)) {
-      await _client.rpc(
-        'generate_my_daily_order',
-        params: {'p_target_date': dateStr(startDay)},
-      );
-    }
-
-    return MealSubscription.fromJson(row);
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_activate_subscription',
+      params: {
+        'p_token': token,
+        'p_menu_item_id': item.id,
+        'p_start_date': _dateStr(startDate),
+        'p_end_date': endDate != null ? _dateStr(endDate) : null,
+      },
+    );
+    return MealSubscription.fromJson(Map<String, dynamic>.from(row as Map));
   }
 
   @override
@@ -372,50 +351,52 @@ class SupabaseSubscriptionRepository implements SubscriptionRepository {
     required String userId,
     required String subscriptionId,
   }) =>
-      _setStatus(userId: userId, subscriptionId: subscriptionId, status: 'paused');
+      _setStatus(subscriptionId: subscriptionId, status: 'paused');
 
   @override
   Future<MealSubscription> resumeSubscription({
     required String userId,
     required String subscriptionId,
   }) =>
-      _setStatus(userId: userId, subscriptionId: subscriptionId, status: 'active');
+      _setStatus(subscriptionId: subscriptionId, status: 'active');
 
   @override
   Future<MealSubscription> cancelSubscription({
     required String userId,
     required String subscriptionId,
   }) =>
-      _setStatus(
-        userId: userId,
-        subscriptionId: subscriptionId,
-        status: 'cancelled',
-      );
+      _setStatus(subscriptionId: subscriptionId, status: 'cancelled');
 
   Future<MealSubscription> _setStatus({
-    required String userId,
     required String subscriptionId,
     required String status,
   }) async {
-    final row = await _client
-        .from('meal_subscriptions')
-        .update({
-          'status': status,
-          'updated_at': DateTime.now().toIso8601String(),
-        })
-        .eq('id', subscriptionId)
-        .eq('user_id', userId)
-        .select('*, menu_items(name)')
-        .single();
-
-    return MealSubscription.fromJson(row);
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_set_subscription_status',
+      params: {
+        'p_token': token,
+        'p_subscription_id': subscriptionId,
+        'p_status': status,
+      },
+    );
+    return MealSubscription.fromJson(Map<String, dynamic>.from(row as Map));
   }
 }
 
 class SupabaseOrderRepository implements OrderRepository {
-  SupabaseOrderRepository(this._client);
+  SupabaseOrderRepository(this._client, this._sessionStore);
 
   final SupabaseClient _client;
+  final SupabaseSessionStore _sessionStore;
+
+  Future<String> _requireToken() async {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    return token;
+  }
 
   @override
   Future<AppSettings> fetchSettings() async {
@@ -451,14 +432,13 @@ class SupabaseOrderRepository implements OrderRepository {
 
   @override
   Future<List<MealOrder>> fetchOrders({required String userId}) async {
-    final rows = await _client
-        .from('orders')
-        .select('*, menu_items(name, is_veg)')
-        .eq('user_id', userId)
-        .order('order_date', ascending: false);
-
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_orders',
+      params: {'p_token': token},
+    );
     return (rows as List<dynamic>)
-        .map((r) => MealOrder.fromJson(r as Map<String, dynamic>))
+        .map((r) => MealOrder.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
   }
 
@@ -467,13 +447,7 @@ class SupabaseOrderRepository implements OrderRepository {
     required String userId,
     required DateTime targetDate,
   }) async {
-    final dateStr =
-        '${targetDate.year.toString().padLeft(4, '0')}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}';
-    final count = await _client.rpc(
-      'generate_my_daily_order',
-      params: {'p_target_date': dateStr},
-    );
-    return (count as num?)?.toInt() ?? 0;
+    return 0;
   }
 
   @override
@@ -483,71 +457,67 @@ class SupabaseOrderRepository implements OrderRepository {
     required String reason,
     DateTime? nowOverride,
   }) async {
-    await _client.rpc(
-      'cancel_meal_order',
-      params: {'p_order_id': orderId, 'p_reason': reason},
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_cancel_order',
+      params: {
+        'p_token': token,
+        'p_order_id': orderId,
+        'p_reason': reason,
+      },
     );
-
-    final row = await _client
-        .from('orders')
-        .select('*, menu_items(name, is_veg)')
-        .eq('id', orderId)
-        .eq('user_id', userId)
-        .single();
-
-    return MealOrder.fromJson(row);
+    return MealOrder.fromJson(Map<String, dynamic>.from(row as Map));
   }
 }
 
 class SupabaseAdminRepository implements AdminRepository {
-  SupabaseAdminRepository(this._client);
+  SupabaseAdminRepository(this._client, this._sessionStore);
 
   final SupabaseClient _client;
+  final SupabaseSessionStore _sessionStore;
+
+  Future<String> _requireToken() async {
+    final token = await _sessionStore.getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Session expired. Please sign in again.');
+    }
+    return token;
+  }
 
   String _dateStr(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   Future<AdminDashboardSnapshot> fetchDashboard() async {
-    final results = await Future.wait<dynamic>([
-      _client.rpc('admin_list_users_with_balances'),
-      _client.from('admin_allowlist').select().order('created_at', ascending: true),
-      _client.from('menu_items').select().order('sort_order', ascending: true),
-      _client
-          .from('meal_subscriptions')
-          .select('*, menu_items(name), profiles(name, phone)')
-          .order('updated_at', ascending: false),
-      _client
-          .from('orders')
-          .select('*, menu_items(name, is_veg), profiles(name, phone), addresses(pg_name, room_no)')
-          .order('order_date', ascending: false)
-          .order('created_at', ascending: false)
-          .limit(150),
-      _client
-          .from('payments')
-          .select('*, profiles(name, phone)')
-          .order('created_at', ascending: false)
-          .limit(100),
-      _client.from('settings').select(),
-    ]);
+    final token = await _requireToken();
+    final res = await _client.rpc(
+      'app_admin_fetch_dashboard',
+      params: {'p_token': token},
+    );
+    final map = Map<String, dynamic>.from(res as Map);
 
-    final users = (results[0] as List<dynamic>)
-        .map((r) => AdminUserSummary.fromJson(r as Map<String, dynamic>))
+    final users = ((map['users'] as List<dynamic>?) ?? const [])
+        .map((r) => AdminUserSummary.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
-    final allowlist = (results[1] as List<dynamic>)
-        .map((r) => AdminAllowlistEntry.fromJson(r as Map<String, dynamic>))
+    final allowlist = ((map['allowlist'] as List<dynamic>?) ?? const [])
+        .map(
+          (r) => AdminAllowlistEntry.fromJson(Map<String, dynamic>.from(r as Map)),
+        )
         .toList();
-    final menuItems = (results[2] as List<dynamic>)
-        .map((r) => MenuItem.fromJson(r as Map<String, dynamic>))
+    final menuItems = ((map['menu_items'] as List<dynamic>?) ?? const [])
+        .map((r) => MenuItem.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
-    final subscriptions = (results[3] as List<dynamic>)
-        .map((r) => AdminSubscriptionView.fromJson(r as Map<String, dynamic>))
+    final subscriptions = ((map['subscriptions'] as List<dynamic>?) ?? const [])
+        .map(
+          (r) =>
+              AdminSubscriptionView.fromJson(Map<String, dynamic>.from(r as Map)),
+        )
         .toList();
-    final orders = (results[4] as List<dynamic>)
-        .map((r) => AdminOrderView.fromJson(r as Map<String, dynamic>))
+    final orders = ((map['orders'] as List<dynamic>?) ?? const [])
+        .map((r) => AdminOrderView.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
-    final payments = (results[5] as List<dynamic>)
-        .map((r) => AdminPaymentView.fromJson(r as Map<String, dynamic>))
+    final payments = ((map['payments'] as List<dynamic>?) ?? const [])
+        .map((r) => AdminPaymentView.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
 
     var cutoff = 2;
@@ -557,9 +527,10 @@ class SupabaseAdminRepository implements AdminRepository {
     var dinner = '20:00';
     var supportPhone = '+919000000000';
 
-    for (final row in results[6] as List<dynamic>) {
-      final key = row['key'] as String?;
-      final val = row['value'];
+    for (final row in (map['settings'] as List<dynamic>?) ?? const []) {
+      final r = Map<String, dynamic>.from(row as Map);
+      final key = r['key'] as String?;
+      final val = r['value'];
       if (key == 'cutoff_hours' && val is num) {
         cutoff = val.toInt();
       } else if (key == 'topup_limits' && val is Map<String, dynamic>) {
@@ -607,33 +578,28 @@ class SupabaseAdminRepository implements AdminRepository {
     required bool isAvailable,
     required int sortOrder,
   }) async {
-    final payload = <String, dynamic>{
-      'name': name.trim(),
-      'meal_type': mealType.name,
-      'is_veg': isVeg,
-      'serving_qty': servingQty.trim(),
-      'calories': calories,
-      'protein_g': proteinG,
-      'carbs_g': carbsG,
-      'fat_g': fatG,
-      'price': price,
-      'image_url': (imageUrl?.trim().isEmpty ?? true) ? null : imageUrl!.trim(),
-      'is_available': isAvailable,
-      'sort_order': sortOrder,
-    };
-
-    final Map<String, dynamic> row;
-    if (id == null || id.isEmpty) {
-      row = await _client.from('menu_items').insert(payload).select().single();
-    } else {
-      row = await _client
-          .from('menu_items')
-          .update(payload)
-          .eq('id', id)
-          .select()
-          .single();
-    }
-    return MenuItem.fromJson(row);
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_admin_save_menu_item',
+      params: {
+        'p_token': token,
+        'p_id': (id == null || id.isEmpty) ? null : id,
+        'p_name': name.trim(),
+        'p_meal_type': mealType.name,
+        'p_is_veg': isVeg,
+        'p_serving_qty': servingQty.trim(),
+        'p_calories': calories,
+        'p_protein_g': proteinG,
+        'p_carbs_g': carbsG,
+        'p_fat_g': fatG,
+        'p_price': price,
+        'p_image_url':
+            (imageUrl?.trim().isEmpty ?? true) ? null : imageUrl!.trim(),
+        'p_is_available': isAvailable,
+        'p_sort_order': sortOrder,
+      },
+    );
+    return MenuItem.fromJson(Map<String, dynamic>.from(row as Map));
   }
 
   @override
@@ -641,22 +607,32 @@ class SupabaseAdminRepository implements AdminRepository {
     required String itemId,
     required bool isAvailable,
   }) async {
-    await _client
-        .from('menu_items')
-        .update({'is_available': isAvailable})
-        .eq('id', itemId);
+    final token = await _requireToken();
+    await _client.rpc(
+      'app_admin_toggle_menu_availability',
+      params: {
+        'p_token': token,
+        'p_item_id': itemId,
+        'p_is_available': isAvailable,
+      },
+    );
   }
 
   @override
   Future<void> deleteMenuItem(String itemId) async {
-    await _client.from('menu_items').delete().eq('id', itemId);
+    final token = await _requireToken();
+    await _client.rpc(
+      'app_admin_delete_menu_item',
+      params: {'p_token': token, 'p_item_id': itemId},
+    );
   }
 
   @override
   Future<int> generateDailyOrders({required DateTime targetDate}) async {
+    final token = await _requireToken();
     final res = await _client.rpc(
-      'admin_generate_daily_orders',
-      params: {'p_target_date': _dateStr(targetDate)},
+      'app_admin_generate_daily_orders',
+      params: {'p_token': token, 'p_target_date': _dateStr(targetDate)},
     );
     return (res as num?)?.toInt() ?? 0;
   }
@@ -666,9 +642,14 @@ class SupabaseAdminRepository implements AdminRepository {
     required String orderId,
     required MealOrderStatus status,
   }) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_update_order_status',
-      params: {'p_order_id': orderId, 'p_status': status.name},
+      'app_admin_update_order_status',
+      params: {
+        'p_token': token,
+        'p_order_id': orderId,
+        'p_status': status.name,
+      },
     );
   }
 
@@ -677,9 +658,14 @@ class SupabaseAdminRepository implements AdminRepository {
     required String subscriptionId,
     required SubscriptionStatus status,
   }) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_set_subscription_status',
-      params: {'p_subscription_id': subscriptionId, 'p_status': status.name},
+      'app_admin_set_subscription_status',
+      params: {
+        'p_token': token,
+        'p_subscription_id': subscriptionId,
+        'p_status': status.name,
+      },
     );
   }
 
@@ -689,9 +675,11 @@ class SupabaseAdminRepository implements AdminRepository {
     required int amount,
     required String note,
   }) async {
+    final token = await _requireToken();
     final res = await _client.rpc(
-      'admin_adjust_wallet',
+      'app_admin_adjust_wallet',
       params: {
+        'p_token': token,
         'p_target_user_id': userId,
         'p_amount': amount,
         'p_note': note,
@@ -702,9 +690,10 @@ class SupabaseAdminRepository implements AdminRepository {
 
   @override
   Future<void> approvePayment(String paymentId) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_approve_payment',
-      params: {'p_payment_id': paymentId},
+      'app_admin_approve_payment',
+      params: {'p_token': token, 'p_payment_id': paymentId},
     );
   }
 
@@ -713,9 +702,14 @@ class SupabaseAdminRepository implements AdminRepository {
     required String userId,
     required UserRole role,
   }) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_set_user_role',
-      params: {'p_target_user_id': userId, 'p_role': role.name},
+      'app_admin_set_user_role',
+      params: {
+        'p_token': token,
+        'p_target_user_id': userId,
+        'p_role': role.name,
+      },
     );
   }
 
@@ -724,9 +718,14 @@ class SupabaseAdminRepository implements AdminRepository {
     required String userId,
     required bool isActive,
   }) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_toggle_user_active',
-      params: {'p_target_user_id': userId, 'p_is_active': isActive},
+      'app_admin_toggle_user_active',
+      params: {
+        'p_token': token,
+        'p_target_user_id': userId,
+        'p_is_active': isActive,
+      },
     );
   }
 
@@ -735,17 +734,19 @@ class SupabaseAdminRepository implements AdminRepository {
     required String phone,
     String note = '',
   }) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_add_admin_phone',
-      params: {'p_phone': phone, 'p_note': note},
+      'app_admin_add_admin_phone',
+      params: {'p_token': token, 'p_phone': phone, 'p_note': note},
     );
   }
 
   @override
   Future<void> removeAdminPhone(String phone) async {
+    final token = await _requireToken();
     await _client.rpc(
-      'admin_remove_admin_phone',
-      params: {'p_phone': phone},
+      'app_admin_remove_admin_phone',
+      params: {'p_token': token, 'p_phone': phone},
     );
   }
 
@@ -756,16 +757,16 @@ class SupabaseAdminRepository implements AdminRepository {
     required int maxTopUp,
     required String supportPhone,
   }) async {
-    final nowIso = DateTime.now().toIso8601String();
-    await _client.from('settings').upsert([
-      {'key': 'cutoff_hours', 'value': cutoffHours, 'updated_at': nowIso},
-      {
-        'key': 'topup_limits',
-        'value': {'min': minTopUp, 'max': maxTopUp},
-        'updated_at': nowIso,
+    final token = await _requireToken();
+    await _client.rpc(
+      'app_admin_update_settings',
+      params: {
+        'p_token': token,
+        'p_cutoff_hours': cutoffHours,
+        'p_min_topup': minTopUp,
+        'p_max_topup': maxTopUp,
+        'p_support_phone': supportPhone,
       },
-      {'key': 'support_phone', 'value': supportPhone.trim(), 'updated_at': nowIso},
-    ]);
+    );
   }
 }
-

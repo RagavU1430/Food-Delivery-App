@@ -21,7 +21,10 @@ class AuthSessionState {
   bool get needsRegistration =>
       isAuthenticated &&
       !isAdmin &&
-      (profile == null || profile!.name.trim().isEmpty || addresses.isEmpty);
+      (profile == null ||
+          profile!.name.trim().isEmpty ||
+          profile!.name.trim() == 'New Student' ||
+          addresses.isEmpty);
 
   DeliveryAddress? get defaultAddress {
     if (addresses.isEmpty) return null;
@@ -32,14 +35,53 @@ class AuthSessionState {
   }
 }
 
+class SupabaseSessionStore {
+  SupabaseSessionStore({
+    this.onLoadToken,
+    this.onSaveToken,
+    this.onClearToken,
+  });
+
+  final Future<String?> Function()? onLoadToken;
+  final Future<void> Function(String token)? onSaveToken;
+  final Future<void> Function()? onClearToken;
+
+  String? _token;
+
+  Future<String?> getToken() async {
+    if (_token != null && _token!.isNotEmpty) return _token;
+    if (onLoadToken != null) {
+      _token = await onLoadToken!();
+    }
+    return _token;
+  }
+
+  Future<void> setToken(String token) async {
+    _token = token;
+    if (onSaveToken != null) {
+      await onSaveToken!(token);
+    }
+  }
+
+  Future<void> clear() async {
+    _token = null;
+    if (onClearToken != null) {
+      await onClearToken!();
+    }
+  }
+}
+
 abstract class AuthRepository {
   Future<AuthSessionState> restoreSession();
 
-  Future<void> sendOtp({required String phoneE164});
-
-  Future<AuthSessionState> verifyOtp({
+  Future<AuthSessionState> signInWithPhonePassword({
     required String phoneE164,
-    required String otp,
+    required String password,
+  });
+
+  Future<AuthSessionState> signUpWithPhonePassword({
+    required String phoneE164,
+    required String password,
   });
 
   Future<AuthSessionState> completeRegistration({
@@ -55,4 +97,3 @@ abstract class AuthRepository {
 
   Future<void> signOut();
 }
-

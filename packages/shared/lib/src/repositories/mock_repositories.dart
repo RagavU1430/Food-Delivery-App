@@ -75,18 +75,13 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendOtp({required String phoneE164}) async {
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-  }
-
-  @override
-  Future<AuthSessionState> verifyOtp({
+  Future<AuthSessionState> signInWithPhonePassword({
     required String phoneE164,
-    required String otp,
+    required String password,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (otp.trim() != demoOtp) {
-      throw Exception('Invalid OTP. For local preview, enter 123456.');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (password.length < 6) {
+      throw Exception('Password must be at least 6 characters.');
     }
     _activePhone = phoneE164;
 
@@ -95,7 +90,7 @@ class MockAuthRepository implements AuthRepository {
         id: 'demo-user-001',
         name: 'Aarav Sharma',
         phone: phoneE164,
-        email: 'aarav.sharma@college.edu',
+        email: '',
       );
       _addresses
         ..clear()
@@ -126,6 +121,13 @@ class MockAuthRepository implements AuthRepository {
       addresses: List.unmodifiable(_addresses),
     );
   }
+
+  @override
+  Future<AuthSessionState> signUpWithPhonePassword({
+    required String phoneE164,
+    required String password,
+  }) =>
+      signInWithPhonePassword(phoneE164: phoneE164, password: password);
 
   @override
   Future<AuthSessionState> completeRegistration({

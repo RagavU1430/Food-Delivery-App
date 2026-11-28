@@ -23,7 +23,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _addressFormKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
-  late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
 
   late final TextEditingController _roomController;
@@ -41,9 +40,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   void initState() {
     super.initState();
     final session = ref.read(authControllerProvider).session;
-    _nameController = TextEditingController(text: session.profile?.name ?? '');
-    _emailController =
-        TextEditingController(text: session.profile?.email ?? '');
+    final existingName = session.profile?.name.trim() ?? '';
+    _nameController = TextEditingController(
+      text: existingName == 'New Student' ? '' : existingName,
+    );
     _phoneController = TextEditingController(
       text:
           session.phone ?? ref.read(authControllerProvider).pendingPhone ?? '',
@@ -60,7 +60,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _emailController.dispose();
     _phoneController.dispose();
     _roomController.dispose();
     _pgNameController.dispose();
@@ -105,7 +104,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     final ok =
         await ref.read(authControllerProvider.notifier).completeRegistration(
               name: _nameController.text.trim(),
-              email: _emailController.text.trim(),
               address: address,
             );
     if (ok && mounted) {
@@ -194,15 +192,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             maxLength: 50,
             textCapitalization: TextCapitalization.words,
             validator: AuthValidators.validateName,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          AppTextField(
-            label: 'Email address *',
-            controller: _emailController,
-            hint: 'e.g. aarav@college.edu',
-            prefixIcon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress,
-            validator: AuthValidators.validateEmail,
           ),
           const SizedBox(height: AppSpacing.sm),
           AppTextField(

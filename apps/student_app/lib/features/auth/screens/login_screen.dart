@@ -20,37 +20,30 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _phoneFormKey = GlobalKey<FormState>();
-  final _otpFormKey = GlobalKey<FormState>();
+  final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isSignUp = false;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
     _phoneController.dispose();
-    _otpController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _onSendOtp() async {
+  Future<void> _onSubmit() async {
     ref.read(authControllerProvider.notifier).clearError();
-    if (!(_phoneFormKey.currentState?.validate() ?? false)) return;
-
-    final ok = await ref
-        .read(authControllerProvider.notifier)
-        .sendOtp(_phoneController.text);
-    if (ok && mounted) {
-      _otpController.clear();
-    }
-  }
-
-  Future<void> _onVerifyOtp() async {
-    ref.read(authControllerProvider.notifier).clearError();
-    if (!(_otpFormKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final session = await ref
         .read(authControllerProvider.notifier)
-        .verifyOtp(_otpController.text);
+        .authenticateWithPhonePassword(
+          tenDigitPhone: _phoneController.text,
+          password: _passwordController.text,
+          isSignUp: _isSignUp,
+        );
     if (!mounted || session == null) return;
 
     if (session.needsRegistration) {
@@ -58,12 +51,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } else {
       context.go(AppRoutes.menu);
     }
-  }
-
-  String _formatTimer(int totalSeconds) {
-    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
-    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$mins:$secs';
   }
 
   @override
@@ -83,10 +70,124 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: PgFoodLogo(size: 72, showSubtitle: true),
               ),
               const SizedBox(height: AppSpacing.lg),
-              if (!authState.otpSent)
-                _buildPhoneStep(authState)
-              else
-                _buildOtpStep(authState),
+              Form(
+                key: _formKey,
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardSurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppColors.cardShadow,
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _ModeTab(
+                                label: 'Sign In',
+                                selected: !_isSignUp,
+                                onTap: () {
+                                  ref
+                                      .read(authControllerProvider.notifier)
+                                      .clearError();
+                                  setState(() => _isSignUp = false);
+                                },
+                              ),
+                            ),
+                            Expanded(
+                              child: _ModeTab(
+                                label: 'Create Account',
+                                selected: _isSignUp,
+                                onTap: () {
+                                  ref
+                                      .read(authControllerProvider.notifier)
+                                      .clearError();
+                                  setState(() => _isSignUp = true);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _isSignUp ? 'Create account' : 'Student login',
+                        style: AppTheme.sectionHeading,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _isSignUp
+                            ? 'Register with your 10-digit mobile number and set a password.'
+                            : 'Sign in with your 10-digit mobile number and password.',
+                        style: AppTheme.caption,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppTextField(
+                        label: 'Mobile number',
+                        controller: _phoneController,
+                        hint: '9876543210',
+                        prefixText: '${AppConstants.countryCode}  ',
+                        prefixIcon: Icons.phone_android_rounded,
+                        keyboardType: TextInputType.phone,
+                        maxLength: 10,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        validator: AuthValidators.validatePhone,
+                        onChanged: (_) => ref
+                            .read(authControllerProvider.notifier)
+                            .clearError(),
+                      ),
+                      const SizedBox(height: 12),
+                      AppTextField(
+                        label: 'Password',
+                        controller: _passwordController,
+                        hint: 'Minimum 6 characters',
+                        prefixIcon: Icons.lock_outline_rounded,
+                        obscureText: _obscurePassword,
+                        validator: AuthValidators.validatePassword,
+                        textInputAction: TextInputAction.done,
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        onChanged: (_) => ref
+                            .read(authControllerProvider.notifier)
+                            .clearError(),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      PrimaryButton(
+                        label: _isSignUp ? 'Create Account' : 'Sign In',
+                        isLoading: authState.isBusy,
+                        onPressed: _onSubmit,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               if (authState.errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 _ErrorBanner(message: authState.errorMessage!),
@@ -103,160 +204,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+}
 
-  Widget _buildPhoneStep(AuthUiState authState) {
-    return Form(
-      key: _phoneFormKey,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: AppColors.cardSurface,
-          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-          border: Border.all(color: AppColors.border),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.cardShadow,
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Student login', style: AppTheme.sectionHeading),
-            const SizedBox(height: 4),
-            Text(
-              'Enter your 10-digit mobile number to receive a 6-digit OTP.',
-              style: AppTheme.caption,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppTextField(
-              label: 'Mobile number',
-              controller: _phoneController,
-              hint: '9876543210',
-              prefixText: '${AppConstants.countryCode}  ',
-              prefixIcon: Icons.phone_android_rounded,
-              keyboardType: TextInputType.phone,
-              maxLength: 10,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              validator: AuthValidators.validatePhone,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) =>
-                  ref.read(authControllerProvider.notifier).clearError(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PrimaryButton(
-              label: 'Send OTP',
-              isLoading: authState.isBusy,
-              onPressed: _onSendOtp,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+class _ModeTab extends StatelessWidget {
+  const _ModeTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-  Widget _buildOtpStep(AuthUiState authState) {
-    return Form(
-      key: _otpFormKey,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.sm),
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 9),
         decoration: BoxDecoration(
-          color: AppColors.cardSurface,
-          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-          border: Border.all(color: AppColors.border),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.cardShadow,
-              blurRadius: 8,
-              offset: Offset(0, 2),
-            ),
-          ],
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text('Verify OTP', style: AppTheme.sectionHeading),
-                ),
-                TextButton(
-                  onPressed: authState.isBusy
-                      ? null
-                      : () => ref
-                          .read(authControllerProvider.notifier)
-                          .editPhoneNumber(),
-                  child: Text(
-                    'Change number',
-                    style: AppTheme.caption.copyWith(
-                      color: AppColors.primaryDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              'Sent to ${authState.pendingPhone ?? ''}',
-              style: AppTheme.body.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppTextField(
-              label: '6-digit OTP',
-              controller: _otpController,
-              hint: '••••••',
-              prefixIcon: Icons.lock_outline_rounded,
-              keyboardType: TextInputType.number,
-              maxLength: AppConstants.otpLength,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              validator: AuthValidators.validateOtp,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) =>
-                  ref.read(authControllerProvider.notifier).clearError(),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  authState.isOtpExpired
-                      ? 'OTP expired'
-                      : 'Expires in ${_formatTimer(authState.otpExpirySecondsLeft)}',
-                  style: AppTheme.caption.copyWith(
-                    color: authState.isOtpExpired
-                        ? AppColors.error
-                        : AppColors.textSecondary,
-                  ),
-                ),
-                TextButton(
-                  onPressed: authState.canResendOtp
-                      ? () => ref
-                          .read(authControllerProvider.notifier)
-                          .sendOtp(_phoneController.text)
-                      : null,
-                  child: Text(
-                    authState.canResendOtp
-                        ? 'Resend OTP'
-                        : 'Resend in ${authState.resendSecondsLeft}s',
-                    style: AppTheme.caption.copyWith(
-                      color: authState.canResendOtp
-                          ? AppColors.primaryDark
-                          : AppColors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PrimaryButton(
-              label: 'Verify & Continue',
-              isLoading: authState.isBusy,
-              onPressed: _onVerifyOtp,
-            ),
-          ],
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: AppTheme.caption.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -293,4 +271,3 @@ class _ErrorBanner extends StatelessWidget {
     );
   }
 }
-

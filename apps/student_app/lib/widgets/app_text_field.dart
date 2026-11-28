@@ -16,6 +16,8 @@ class AppTextField extends StatelessWidget {
     this.inputFormatters,
     this.validator,
     this.readOnly = false,
+    this.obscureText = false,
+    this.suffixIcon,
     this.maxLength,
     this.textCapitalization = TextCapitalization.none,
     this.textInputAction = TextInputAction.next,
@@ -31,6 +33,8 @@ class AppTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final bool readOnly;
+  final bool obscureText;
+  final Widget? suffixIcon;
   final int? maxLength;
   final TextCapitalization textCapitalization;
   final TextInputAction textInputAction;
@@ -52,6 +56,7 @@ class AppTextField extends StatelessWidget {
         TextFormField(
           controller: controller,
           readOnly: readOnly,
+          obscureText: obscureText,
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
           validator: validator,
@@ -69,6 +74,7 @@ class AppTextField extends StatelessWidget {
             prefixIcon: prefixIcon != null
                 ? Icon(prefixIcon, size: 20, color: AppColors.textSecondary)
                 : null,
+            suffixIcon: suffixIcon,
             fillColor: readOnly ? AppColors.surfaceAlt : AppColors.background,
             counterText: '',
           ),

@@ -13,9 +13,6 @@ class AuthUiState {
     this.isBusy = false,
     this.session = const AuthSessionState(isAuthenticated: false),
     this.pendingPhone,
-    this.otpSent = false,
-    this.otpExpirySecondsLeft = 0,
-    this.resendSecondsLeft = 0,
     this.errorMessage,
   });
 
@@ -23,13 +20,7 @@ class AuthUiState {
   final bool isBusy;
   final AuthSessionState session;
   final String? pendingPhone;
-  final bool otpSent;
-  final int otpExpirySecondsLeft;
-  final int resendSecondsLeft;
   final String? errorMessage;
-
-  bool get canResendOtp => resendSecondsLeft <= 0 && !isBusy;
-  bool get isOtpExpired => otpSent && otpExpirySecondsLeft <= 0;
 
   AuthUiState copyWith({
     bool? isInitializing,
@@ -37,9 +28,6 @@ class AuthUiState {
     AuthSessionState? session,
     String? pendingPhone,
     bool clearPendingPhone = false,
-    bool? otpSent,
-    int? otpExpirySecondsLeft,
-    int? resendSecondsLeft,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -49,9 +37,6 @@ class AuthUiState {
       session: session ?? this.session,
       pendingPhone:
           clearPendingPhone ? null : (pendingPhone ?? this.pendingPhone),
-      otpSent: otpSent ?? this.otpSent,
-      otpExpirySecondsLeft: otpExpirySecondsLeft ?? this.otpExpirySecondsLeft,
-      resendSecondsLeft: resendSecondsLeft ?? this.resendSecondsLeft,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -63,7 +48,6 @@ class AuthController extends StateNotifier<AuthUiState> {
   }
 
   final AuthRepository _repository;
-  Timer? _otpTimer;
 
   Future<void> restore() async {
     state = state.copyWith(isInitializing: true, clearError: true);
@@ -81,56 +65,28 @@ class AuthController extends StateNotifier<AuthUiState> {
     }
   }
 
-  Future<bool> sendOtp(String tenDigitPhone) async {
+  Future<AuthSessionState?> authenticateWithPhonePassword({
+    required String tenDigitPhone,
+    required String password,
+    required bool isSignUp,
+  }) async {
     final normalized = '${AppConstants.countryCode}${tenDigitPhone.trim()}';
-    state = state.copyWith(isBusy: true, clearError: true);
+    state = state.copyWith(
+      isBusy: true,
+      clearError: true,
+      pendingPhone: normalized,
+    );
     try {
-      await _repository.sendOtp(phoneE164: normalized);
-      _startOtpTimers();
-      state = state.copyWith(
-        isBusy: false,
-        pendingPhone: normalized,
-        otpSent: true,
-        otpExpirySecondsLeft: AppConstants.otpExpirySeconds,
-        resendSecondsLeft: AppConstants.otpResendCooldownSeconds,
-      );
-      return true;
-    } catch (e) {
-      state = state.copyWith(
-        isBusy: false,
-        errorMessage: _cleanError(e),
-      );
-      return false;
-    }
-  }
-
-  Future<AuthSessionState?> verifyOtp(String otp) async {
-    final phone = state.pendingPhone;
-    if (phone == null) {
-      state = state.copyWith(
-        errorMessage: 'Please enter your phone number first.',
-      );
-      return null;
-    }
-    if (state.isOtpExpired) {
-      state = state.copyWith(
-        errorMessage: 'OTP has expired. Please tap Resend OTP.',
-      );
-      return null;
-    }
-
-    state = state.copyWith(isBusy: true, clearError: true);
-    try {
-      final session = await _repository.verifyOtp(
-        phoneE164: phone,
-        otp: otp.trim(),
-      );
-      _otpTimer?.cancel();
-      state = state.copyWith(
-        isBusy: false,
-        session: session,
-        otpSent: false,
-      );
+      final session = isSignUp
+          ? await _repository.signUpWithPhonePassword(
+              phoneE164: normalized,
+              password: password,
+            )
+          : await _repository.signInWithPhonePassword(
+              phoneE164: normalized,
+              password: password,
+            );
+      state = state.copyWith(isBusy: false, session: session);
       return session;
     } catch (e) {
       state = state.copyWith(
@@ -141,19 +97,9 @@ class AuthController extends StateNotifier<AuthUiState> {
     }
   }
 
-  void editPhoneNumber() {
-    _otpTimer?.cancel();
-    state = state.copyWith(
-      otpSent: false,
-      clearError: true,
-      otpExpirySecondsLeft: 0,
-      resendSecondsLeft: 0,
-    );
-  }
-
   Future<bool> completeRegistration({
     required String name,
-    required String email,
+    String email = '',
     required DeliveryAddress address,
   }) async {
     final phone = state.session.phone ?? state.pendingPhone ?? '';
@@ -196,7 +142,6 @@ class AuthController extends StateNotifier<AuthUiState> {
   }
 
   Future<void> signOut() async {
-    _otpTimer?.cancel();
     await _repository.signOut();
     state = const AuthUiState(isInitializing: false);
   }
@@ -207,29 +152,8 @@ class AuthController extends StateNotifier<AuthUiState> {
     }
   }
 
-  void _startOtpTimers() {
-    _otpTimer?.cancel();
-    _otpTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final nextExpiry = state.otpExpirySecondsLeft - 1;
-      final nextResend = state.resendSecondsLeft - 1;
-      if (nextExpiry <= 0 && nextResend <= 0) {
-        timer.cancel();
-      }
-      state = state.copyWith(
-        otpExpirySecondsLeft: nextExpiry < 0 ? 0 : nextExpiry,
-        resendSecondsLeft: nextResend < 0 ? 0 : nextResend,
-      );
-    });
-  }
-
   String _cleanError(Object error) {
     return error.toString().replaceFirst('Exception: ', '');
-  }
-
-  @override
-  void dispose() {
-    _otpTimer?.cancel();
-    super.dispose();
   }
 }
 
@@ -282,6 +206,14 @@ class AuthValidators {
     return null;
   }
 
+  static String? validatePassword(String? value) {
+    final raw = value ?? '';
+    if (raw.length < 6) {
+      return 'Password must be at least 6 characters';
+    }
+    return null;
+  }
+
   static String? validateOtp(String? value) {
     final digits = (value ?? '').trim();
     if (!RegExp(r'^\d{6}$').hasMatch(digits)) {
@@ -323,4 +255,3 @@ class AuthValidators {
     return null;
   }
 }
-
