@@ -3,21 +3,15 @@ class AppEnv {
 
   static const supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: '',
+    defaultValue: 'https://cbhrrxijjjejrxiogudv.supabase.co',
   );
 
   static const supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: '',
+    defaultValue: 'sb_publishable_909TGp5C7eyAvSAsQ64bIA_ZRCfB13m',
   );
 
-  static const useMockBackendFlag = bool.fromEnvironment(
-    'USE_MOCK_BACKEND',
-    defaultValue: true,
-  );
-
-  static bool get useMockBackend =>
-      useMockBackendFlag || supabaseUrl.isEmpty || supabaseAnonKey.isEmpty;
+  static const bool useMockBackend = false;
 }
 
 class AppConstants {

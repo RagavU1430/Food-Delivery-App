@@ -18,46 +18,57 @@ class AppSpacing {
   static const double iconSize = 24;
 }
 
+/// Stitch "PG Food" Material 3 light theme using Google Fonts Outfit.
 class AppTheme {
   const AppTheme._();
 
-  static TextStyle get screenTitle => GoogleFonts.poppins(
+  static TextStyle get screenTitle => GoogleFonts.outfit(
         fontSize: 24,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         color: AppColors.textPrimary,
         height: 1.25,
+        letterSpacing: -0.3,
       );
 
-  static TextStyle get sectionHeading => GoogleFonts.poppins(
-        fontSize: 20,
+  static TextStyle get sectionHeading => GoogleFonts.outfit(
+        fontSize: 18,
         fontWeight: FontWeight.w600,
         color: AppColors.textPrimary,
         height: 1.3,
+        letterSpacing: -0.15,
       );
 
-  static TextStyle get cardTitle => GoogleFonts.poppins(
+  static TextStyle get cardTitle => GoogleFonts.outfit(
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: AppColors.textPrimary,
         height: 1.35,
       );
 
-  static TextStyle get body => GoogleFonts.poppins(
+  static TextStyle get body => GoogleFonts.outfit(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: AppColors.textPrimary,
         height: 1.45,
       );
 
-  static TextStyle get caption => GoogleFonts.poppins(
+  static TextStyle get caption => GoogleFonts.outfit(
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: AppColors.textSecondary,
-        height: 1.4,
+        height: 1.35,
+      );
+
+  static TextStyle get labelSmall => GoogleFonts.outfit(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textSecondary,
+        height: 1.3,
+        letterSpacing: 0.3,
       );
 
   static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.poppinsTextTheme();
+    final baseTextTheme = GoogleFonts.outfitTextTheme();
 
     return ThemeData(
       useMaterial3: true,
@@ -67,11 +78,11 @@ class AppTheme {
         primary: AppColors.primary,
         onPrimary: AppColors.textPrimary,
         secondary: AppColors.primaryDark,
-        onSecondary: AppColors.background,
+        onSecondary: AppColors.cardSurface,
         surface: AppColors.background,
         onSurface: AppColors.textPrimary,
         error: AppColors.error,
-        onError: AppColors.background,
+        onError: AppColors.cardSurface,
         outline: AppColors.border,
       ),
       textTheme: baseTextTheme.copyWith(
@@ -94,7 +105,7 @@ class AppTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.background,
+        color: AppColors.cardSurface,
         elevation: 1,
         shadowColor: AppColors.cardShadow,
         margin: EdgeInsets.zero,
@@ -114,7 +125,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.background,
+        fillColor: AppColors.cardSurface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
           vertical: 14,
@@ -145,7 +156,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.textPrimary,
-        contentTextStyle: body.copyWith(color: AppColors.background),
+        contentTextStyle: body.copyWith(color: AppColors.cardSurface),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
@@ -154,4 +165,3 @@ class AppTheme {
     );
   }
 }
-

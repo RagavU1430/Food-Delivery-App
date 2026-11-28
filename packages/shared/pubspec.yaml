@@ -1,0 +1,11 @@
+name: pg_food_shared
+description: Shared models, repositories, and backend service layer for PG Food Student App and Admin Dashboard.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  supabase: ^2.3.0
+

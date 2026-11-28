@@ -1,0 +1,555 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pg_food_shared/pg_food_shared.dart';
+import 'package:pg_food_student/core/providers/app_providers.dart';
+import 'package:pg_food_student/core/router/app_router.dart';
+import 'package:pg_food_student/core/theme/app_theme.dart';
+import 'package:pg_food_student/features/auth/providers/auth_controller.dart';
+import 'package:pg_food_student/features/auth/screens/login_screen.dart';
+import 'package:pg_food_student/features/menu/screens/menu_screen.dart';
+import 'package:pg_food_student/features/navigation/main_shell_screen.dart';
+import 'package:pg_food_student/features/wallet/providers/commerce_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _TestAdminRepository implements AdminRepository {
+  _TestAdminRepository({required List<MenuItem> initialMenu})
+      : _menu = List.of(initialMenu);
+
+  final List<MenuItem> _menu;
+  final List<AdminAllowlistEntry> _allowlist = [
+    AdminAllowlistEntry(
+      phone: '+919360376757',
+      note: 'Primary Root Admin',
+      isRoot: true,
+      createdAt: DateTime(2026, 1, 1),
+    ),
+    AdminAllowlistEntry(
+      phone: '+919965681054',
+      note: 'Secondary Root Admin',
+      isRoot: true,
+      createdAt: DateTime(2026, 1, 1),
+    ),
+  ];
+
+  final List<AdminUserSummary> _users = [
+    AdminUserSummary(
+      id: 'admin-1',
+      name: 'PG Food Admin',
+      phone: '+919360376757',
+      email: 'admin@pgfood.in',
+      role: UserRole.admin,
+      isActive: true,
+      balance: 0,
+      activeSubscriptions: 0,
+      isRootAdmin: true,
+      createdAt: DateTime(2026, 1, 1),
+    ),
+    AdminUserSummary(
+      id: 'student-1',
+      name: 'Ragav M',
+      phone: '+919876543210',
+      email: 'ragav@college.edu',
+      role: UserRole.customer,
+      isActive: true,
+      balance: 250,
+      activeSubscriptions: 1,
+      isRootAdmin: false,
+      createdAt: DateTime(2026, 1, 2),
+    ),
+  ];
+
+  @override
+  Future<AdminDashboardSnapshot> fetchDashboard() async {
+    return AdminDashboardSnapshot(
+      users: List.of(_users),
+      allowlist: List.of(_allowlist),
+      menuItems: List.of(_menu),
+    );
+  }
+
+  @override
+  Future<void> addAdminPhone({required String phone, String note = ''}) async {
+    final normalized = phone.startsWith('+91') ? phone : '+91${phone.trim()}';
+    _allowlist.add(
+      AdminAllowlistEntry(
+        phone: normalized,
+        note: note,
+        isRoot: false,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeAdminPhone(String phone) async {
+    _allowlist.removeWhere((e) => e.phone == phone && !e.isRoot);
+  }
+
+  @override
+  Future<int> adjustUserWallet({
+    required String userId,
+    required int amount,
+    required String note,
+  }) async =>
+      amount;
+
+  @override
+  Future<void> approvePayment(String paymentId) async {}
+
+  @override
+  Future<void> deleteMenuItem(String itemId) async {
+    _menu.removeWhere((m) => m.id == itemId);
+  }
+
+  @override
+  Future<int> generateDailyOrders({required DateTime targetDate}) async => 1;
+
+  @override
+  Future<MenuItem> saveMenuItem({
+    String? id,
+    required String name,
+    required MealType mealType,
+    required bool isVeg,
+    required String servingQty,
+    required int calories,
+    required int proteinG,
+    required int carbsG,
+    required int fatG,
+    required int price,
+    String? imageUrl,
+    required bool isAvailable,
+    required int sortOrder,
+  }) async {
+    final item = MenuItem(
+      id: id ?? 'new-${_menu.length + 1}',
+      name: name,
+      mealType: mealType,
+      isVeg: isVeg,
+      servingQty: servingQty,
+      calories: calories,
+      proteinG: proteinG,
+      carbsG: carbsG,
+      fatG: fatG,
+      price: price,
+      imageUrl: imageUrl,
+      isAvailable: isAvailable,
+      sortOrder: sortOrder,
+    );
+    _menu.add(item);
+    return item;
+  }
+
+  @override
+  Future<void> setSubscriptionStatus({
+    required String subscriptionId,
+    required SubscriptionStatus status,
+  }) async {}
+
+  @override
+  Future<void> setUserRole({
+    required String userId,
+    required UserRole role,
+  }) async {}
+
+  @override
+  Future<void> toggleMenuAvailability({
+    required String itemId,
+    required bool isAvailable,
+  }) async {}
+
+  @override
+  Future<void> toggleUserActive({
+    required String userId,
+    required bool isActive,
+  }) async {}
+
+  @override
+  Future<void> updateOrderStatus({
+    required String orderId,
+    required MealOrderStatus status,
+  }) async {}
+
+  @override
+  Future<void> updateSettings({
+    required int cutoffHours,
+    required int minTopUp,
+    required int maxTopUp,
+    required String supportPhone,
+  }) async {}
+}
+
+List<Override> _testOverrides() {
+  final engine = LocalCommerceEngine();
+  final authRepo = MockAuthRepository(
+    onLoadSession: () async {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('pg_food_mock_session_v1');
+    },
+    onSaveSession: (json) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('pg_food_mock_session_v1', json);
+    },
+    onClearSession: () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('pg_food_mock_session_v1');
+    },
+  );
+  final adminRepo = _TestAdminRepository(
+    initialMenu: const [
+      MenuItem(
+        id: 'b-1',
+        name: 'Podi Idli',
+        mealType: MealType.breakfast,
+        isVeg: true,
+        servingQty: '3 mini idlis + chutney',
+        calories: 180,
+        proteinG: 6,
+        price: 45,
+        isAvailable: true,
+      ),
+    ],
+  );
+
+  return [
+    authRepositoryProvider.overrideWithValue(authRepo),
+    menuRepositoryProvider.overrideWithValue(MockMenuRepository()),
+    walletRepositoryProvider.overrideWithValue(LocalWalletRepository(engine)),
+    subscriptionRepositoryProvider
+        .overrideWithValue(LocalSubscriptionRepository(engine)),
+    orderRepositoryProvider.overrideWithValue(LocalOrderRepository(engine)),
+    adminRepositoryProvider.overrideWithValue(adminRepo),
+  ];
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('AuthValidators', () {
+    test('validates 10-digit Indian mobile numbers', () {
+      expect(AuthValidators.validatePhone('9876543210'), isNull);
+      expect(AuthValidators.validatePhone('1234567890'), isNotNull);
+      expect(AuthValidators.validatePhone('98765'), isNotNull);
+    });
+
+    test('validates 6-digit OTP and pincode', () {
+      expect(AuthValidators.validateOtp('123456'), isNull);
+      expect(AuthValidators.validateOtp('12345'), isNotNull);
+      expect(AuthValidators.validatePincode('560095'), isNull);
+      expect(AuthValidators.validatePincode('56009'), isNotNull);
+    });
+
+    test('validates full name length and email format', () {
+      expect(AuthValidators.validateName('A'), isNotNull);
+      expect(AuthValidators.validateName('Aarav Sharma'), isNull);
+      expect(AuthValidators.validateEmail('bad-email'), isNotNull);
+      expect(AuthValidators.validateEmail('aarav@college.edu'), isNull);
+    });
+  });
+
+  testWidgets('LoginScreen shows phone field and Send OTP button', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Student login'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
+
+    await tester.tap(find.text('Send OTP'));
+    await tester.pump();
+
+    expect(
+      find.text('Enter a valid 10-digit Indian mobile number'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Returning logged-in user skips login and goes directly to homepage',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pg_food_mock_session_v1': jsonEncode({
+        'phone': '+919876543210',
+        'profile': {
+          'id': 'demo-user-001',
+          'name': 'Ragav M',
+          'phone': '+919876543210',
+          'email': 'ragav@college.edu',
+          'role': 'customer',
+          'is_active': true,
+        },
+        'addresses': [
+          {
+            'id': 'addr-1',
+            'user_id': 'demo-user-001',
+            'label': 'PG',
+            'pg_name': 'Hostel Block B',
+            'room_no': '304',
+            'street': 'Campus Road',
+            'area': 'Pilani',
+            'pincode': '333031',
+            'is_default': true,
+          },
+        ],
+      }),
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: Consumer(
+          builder: (context, ref, _) {
+            return MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: ref.watch(appRouterProvider),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Student login'), findsNothing);
+    expect(find.text('Podi Idli').first, findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Admin'), findsNothing);
+  });
+
+  testWidgets('Admin user (+919360376757) accesses Admin Panel and manages admins',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pg_food_mock_session_v1': jsonEncode({
+        'phone': '+919360376757',
+        'profile': {
+          'id': 'admin-1',
+          'name': 'PG Food Admin',
+          'phone': '+919360376757',
+          'email': 'admin@pgfood.in',
+          'role': 'admin',
+          'is_active': true,
+        },
+        'addresses': [],
+      }),
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: Consumer(
+          builder: (context, ref, _) {
+            return MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: ref.watch(appRouterProvider),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+
+    // Admin skips registration even with empty addresses and sees Admin tab
+    expect(find.text('Admin'), findsOneWidget);
+    await tester.tap(find.text('Admin'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Admin Panel'), findsOneWidget);
+    expect(find.text('Daily Kitchen Order Run'), findsOneWidget);
+
+    await tester.tap(find.text('Admins'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Grant Admin by Mobile Number'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('+919965681054'),
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.text('Grant Admin by Mobile Number'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('+919360376757'), findsWidgets);
+    expect(find.text('+919965681054'), findsOneWidget);
+  });
+
+  testWidgets('MenuScreen renders categories, horizontal swipe cards, and detail',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(body: MenuScreen()),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Breakfast'), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
+    expect(find.text('Dinner'), findsOneWidget);
+    expect(find.text('Subscribe for Breakfast'), findsOneWidget);
+    expect(find.text('Swipe Breakfast Meals'), findsOneWidget);
+    expect(find.text('Podi Idli').first, findsOneWidget);
+    expect(find.text('Macro Split'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Currently unavailable'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Currently unavailable'), findsOneWidget);
+
+    // Switch to Dinner tab and confirm prominent Subscribe for Dinner button
+    await tester.tap(find.text('Dinner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subscribe for Dinner'), findsOneWidget);
+
+    // Switch to Lunch tab and confirm prominent Subscribe for Lunch button + detail
+    await tester.tap(find.text('Lunch'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subscribe for Lunch'), findsOneWidget);
+    expect(find.text('Homestyle Veg Thali').first, findsOneWidget);
+
+    // Open Stitch Meal Detail screen
+    await tester.tap(find.text('Macro Split'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lunch Nutrition'), findsOneWidget);
+    expect(find.text('Balanced Fuel'), findsOneWidget);
+  });
+
+  testWidgets('Insufficient balance warning disappears after adding sufficient money',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pg_food_mock_session_v1': jsonEncode({
+        'phone': '+919876543210',
+        'profile': {
+          'id': 'demo-user-001',
+          'name': 'Ragav M',
+          'phone': '+919876543210',
+          'email': 'ragav@college.edu',
+          'role': 'customer',
+          'is_active': true,
+        },
+        'addresses': [],
+      }),
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const MainShellScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MainShellScreen)),
+    );
+    final controller = container.read(commerceControllerProvider.notifier);
+
+    // Activate Breakfast ₹45/day on ₹0 balance -> creates failed order & shows warning
+    final now = DateTime.now();
+    await controller.activateSubscription(
+      item: const MenuItem(
+        id: 'b-1',
+        name: 'Podi Idli',
+        mealType: MealType.breakfast,
+        isVeg: true,
+        servingQty: '3 pcs + chutney',
+        calories: 380,
+        proteinG: 12,
+        price: 45,
+        isAvailable: true,
+      ),
+      startDate: DateTime(now.year, now.month, now.day),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Insufficient Wallet Balance'), findsOneWidget);
+
+    // Recharge ₹250 (>= ₹45/day) -> insufficient balance warning must clear on Home & Wallet
+    final payment = await controller.rechargeWallet(
+      amount: 250,
+      method: PaymentMethod.upi,
+      gatewaySuccess: true,
+    );
+    expect(payment?.status, PaymentStatus.paid);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Insufficient Wallet Balance'), findsNothing);
+    expect(container.read(commerceControllerProvider).hasInsufficientBalanceIssue, isFalse);
+
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Wallet balance is too low for upcoming confirmed meals. Add money so future orders confirm automatically.',
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('MainShellScreen shows ₹0 wallet, quick recharge buttons, and Orders & Plans',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const MainShellScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Orders'));
+    await tester.pumpAndSettle();
+    expect(find.text('Orders & Plans'), findsOneWidget);
+    expect(find.text('My Subscriptions'), findsOneWidget);
+
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet & Ledger'), findsOneWidget);
+    expect(find.text('₹0.00'), findsOneWidget);
+
+    // Open flexible recharge sheet and verify quick buttons + custom amount
+    await tester.tap(find.text('Add Money'));
+    await tester.pumpAndSettle();
+    expect(find.text('₹100'), findsOneWidget);
+    expect(find.text('₹250'), findsOneWidget);
+    expect(find.text('₹500'), findsOneWidget);
+    expect(find.text('₹1000'), findsOneWidget);
+    expect(find.text('Custom Amount (₹)'), findsOneWidget);
+  });
+}

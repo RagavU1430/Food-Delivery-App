@@ -2,52 +2,85 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
 
+import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_buttons.dart';
+import '../../../widgets/brand_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../orders/widgets/cancel_order_sheet.dart';
+import '../../wallet/providers/commerce_controller.dart';
 import '../providers/menu_controller.dart';
+import '../widgets/item_detail_sheet.dart';
 import '../widgets/menu_item_card.dart';
+import 'meal_detail_screen.dart';
 
-/// PRD Section 5.2 & 7.4:
-/// Top: greeting and address bar.
-/// Tabs: Breakfast, Lunch, Dinner.
-/// Scrolling item cards, skeleton loading, and friendly empty state.
+/// Home / Menu Screen with Breakfast/Lunch/Dinner categories, horizontal swipeable
+/// meal cards, subscription status & quick tomorrow-meal cancellation.
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
+
+  String _greetingForTime() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  String _slotTiming(MealType mealType) {
+    return switch (mealType) {
+      MealType.breakfast => '8:15 AM - 8:45 AM',
+      MealType.lunch => '1:00 PM - 1:30 PM',
+      MealType.dinner => '8:15 PM - 8:45 PM',
+    };
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
     final selectedTab = ref.watch(selectedMealTabProvider);
     final menuAsync = ref.watch(filteredMenuItemsProvider);
+    final commerce = ref.watch(commerceControllerProvider);
 
     final firstName = authState.session.profile?.firstName ?? 'Student';
     final defaultAddress = authState.session.defaultAddress;
+    final activeSub = commerce.subscriptionFor(selectedTab);
+    final tomorrowOrder = commerce.tomorrowOrderFor(selectedTab);
 
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _MenuHeader(
-            firstName: firstName,
+            greeting: '${_greetingForTime()}, $firstName',
             address: defaultAddress,
+            walletBalance: commerce.summary.balance,
+            unreadNotifications: commerce.unreadNotificationsCount,
             onAddressTap: () => _showAddressPicker(
               context,
               ref,
               authState.session.addresses,
             ),
+            onWalletTap: () =>
+                ref.read(mainShellTabIndexProvider.notifier).state = 2,
+            onNotificationTap: () => _showNotificationsSheet(context, ref),
           ),
           _MealTabBar(
             selected: selectedTab,
+            commerce: commerce,
             onSelect: (tab) =>
                 ref.read(selectedMealTabProvider.notifier).state = tab,
           ),
           Expanded(
             child: RefreshIndicator(
               color: AppColors.primaryDark,
-              backgroundColor: AppColors.background,
-              onRefresh: () => ref.refresh(menuItemsProvider.future),
+              backgroundColor: AppColors.cardSurface,
+              onRefresh: () async {
+                await Future.wait([
+                  ref.refresh(menuItemsProvider.future),
+                  ref.read(commerceControllerProvider.notifier).refreshAll(),
+                ]);
+              },
               child: menuAsync.when(
                 loading: () => ListView.separated(
                   padding: const EdgeInsets.all(AppSpacing.screenPadding),
@@ -72,29 +105,188 @@ class MenuScreen extends ConsumerWidget {
                           'No items are currently listed under ${selectedTab.displayName.toLowerCase()}. Check back soon or switch meal tabs.',
                     );
                   }
-                  return ListView.separated(
+
+                  final activeItems = items.where((i) => i.isAvailable).toList();
+                  final summaryItems =
+                      activeItems.isNotEmpty ? activeItems : items;
+                  final totalKcal =
+                      summaryItems.fold<int>(0, (s, i) => s + i.calories);
+                  final totalProtein =
+                      summaryItems.fold<int>(0, (s, i) => s + i.proteinG);
+
+                  return ListView(
                     key: ValueKey(selectedTab),
                     padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                    itemCount: items.length + 1,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      if (index == items.length) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 4, bottom: 16),
-                          child: Text(
-                            'Nutrition values (calories & protein) are approximate per serving.',
-                            style: AppTheme.caption,
-                            textAlign: TextAlign.center,
+                    children: [
+                      if (commerce.hasInsufficientBalanceIssue)
+                        _InsufficientWalletBanner(
+                          balance: commerce.summary.balance,
+                          dailyBurn: commerce.activeDailyBurn,
+                          onRecharge: () => ref
+                              .read(mainShellTabIndexProvider.notifier)
+                              .state = 2,
+                        ),
+                      if (tomorrowOrder != null)
+                        _TomorrowMealBanner(
+                          order: tomorrowOrder,
+                          canCancel: tomorrowOrder.canCancelAt(
+                            DateTime.now(),
+                            commerce.settings,
                           ),
-                        );
-                      }
-                      final item = items[index];
-                      return MenuItemCard(
-                        item: item,
-                        onOrderTap: () => _showOrderPreviewSheet(context, item),
-                      );
-                    },
+                          onCancelTap: () => showCancelOrderSheet(
+                            context,
+                            ref,
+                            order: tomorrowOrder,
+                          ),
+                        ),
+                      _MealSummaryCard(
+                        mealType: selectedTab,
+                        totalKcal: totalKcal,
+                        totalProtein: totalProtein,
+                        subscription: activeSub,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MealDetailScreen(
+                              mealType: selectedTab,
+                              items: items,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _CategorySubscribeCta(
+                        mealType: selectedTab,
+                        subscription: activeSub,
+                        onSubscribe: summaryItems.isEmpty
+                            ? null
+                            : () => _showSubscribeMealPicker(
+                                  context,
+                                  ref,
+                                  mealType: selectedTab,
+                                  items: summaryItems,
+                                ),
+                        onResume: activeSub == null
+                            ? null
+                            : () async {
+                                await ref
+                                    .read(commerceControllerProvider.notifier)
+                                    .resumeSubscription(activeSub.id);
+                              },
+                        onManage: summaryItems.isEmpty || activeSub == null
+                            ? null
+                            : () {
+                                final subItem = summaryItems.firstWhere(
+                                  (i) => i.id == activeSub.menuItemId,
+                                  orElse: () => summaryItems.first,
+                                );
+                                showItemDetailBottomSheet(
+                                  context,
+                                  ref,
+                                  item: subItem,
+                                );
+                              },
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Swipe ${selectedTab.displayName} Meals',
+                            style: AppTheme.cardTitle,
+                          ),
+                          Text(
+                            '${items.length} items',
+                            style: AppTheme.caption,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      // Horizontal swipeable meal cards
+                      SizedBox(
+                        height: 224,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, index) {
+                            final item = items[index];
+                            final isSubscribedItem = activeSub != null &&
+                                activeSub.status == SubscriptionStatus.active &&
+                                activeSub.menuItemId == item.id;
+                            return _HorizontalMealCard(
+                              item: item,
+                              isSubscribed: isSubscribedItem,
+                              onTap: () => showItemDetailBottomSheet(
+                                context,
+                                ref,
+                                item: item,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Today\'s Available Menu',
+                            style: AppTheme.cardTitle,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceContainer,
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.chipRadius),
+                            ),
+                            child: Text(
+                              'Tap to subscribe',
+                              style: AppTheme.labelSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ...items.map(
+                        (item) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: MenuItemCard(
+                            item: item,
+                            onCardTap: () => showItemDetailBottomSheet(
+                              context,
+                              ref,
+                              item: item,
+                            ),
+                            onOrderTap: () => showItemDetailBottomSheet(
+                              context,
+                              ref,
+                              item: item,
+                            ),
+                          ),
+                        ),
+                      ),
+                      _DeliveryReminderCard(
+                        address: defaultAddress,
+                        slotTiming: _slotTiming(selectedTab),
+                        onChangeTap: () => _showAddressPicker(
+                          context,
+                          ref,
+                          authState.session.addresses,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Nutrition values (calories & protein) are approximate per serving.',
+                        style: AppTheme.caption,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   );
                 },
               ),
@@ -105,6 +297,157 @@ class MenuScreen extends ConsumerWidget {
     );
   }
 
+  void _showSubscribeMealPicker(
+    BuildContext context,
+    WidgetRef ref, {
+    required MealType mealType,
+    required List<MenuItem> items,
+  }) {
+    if (items.length == 1) {
+      showItemDetailBottomSheet(context, ref, item: items.first);
+      return;
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.cardSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Subscribe for ${mealType.displayName}',
+                  style: AppTheme.sectionHeading,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose your default daily ${mealType.displayName.toLowerCase()} dish. You can change or cancel individual days anytime.',
+                  style: AppTheme.caption,
+                ),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final item = items[i];
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                        leading: VegNonVegMark(isVeg: item.isVeg, size: 14),
+                        title: Text(
+                          item.name,
+                          style: AppTheme.body
+                              .copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          '${item.servingQty} • ${item.calories} kcal',
+                          style: AppTheme.caption,
+                        ),
+                        trailing: Text(
+                          '₹${item.price}/day',
+                          style: AppTheme.body.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          showItemDetailBottomSheet(context, ref, item: item);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showNotificationsSheet(BuildContext context, WidgetRef ref) {
+    final notifications = ref.read(commerceControllerProvider).notifications;
+    ref.read(commerceControllerProvider.notifier).markNotificationsRead();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.cardSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Wallet & Order Alerts', style: AppTheme.sectionHeading),
+                const SizedBox(height: 12),
+                if (notifications.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'No alerts yet. Recharges, daily deductions, and balance warnings appear here.',
+                      style: AppTheme.body.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: notifications.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final n = notifications[i];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            n.type == AppNotificationType.insufficientBalance ||
+                                    n.type == AppNotificationType.paymentFailed
+                                ? Icons.warning_amber_rounded
+                                : Icons.notifications_active_outlined,
+                            color: n.type ==
+                                        AppNotificationType
+                                            .insufficientBalance ||
+                                    n.type == AppNotificationType.paymentFailed
+                                ? AppColors.error
+                                : AppColors.primaryDark,
+                          ),
+                          title: Text(
+                            n.title,
+                            style: AppTheme.body
+                                .copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(n.body, style: AppTheme.caption),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showAddressPicker(
     BuildContext context,
     WidgetRef ref,
@@ -112,9 +455,9 @@ class MenuScreen extends ConsumerWidget {
   ) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.cardSurface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
         return Padding(
@@ -161,75 +504,26 @@ class MenuScreen extends ConsumerWidget {
       },
     );
   }
-
-  void _showOrderPreviewSheet(BuildContext context, MenuItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(item.name, style: AppTheme.sectionHeading),
-              const SizedBox(height: 4),
-              Text(
-                '${item.mealType.displayName} · ${item.servingQty} · ₹${item.price}',
-                style: AppTheme.body.copyWith(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: AppColors.primaryDark,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Prepaid wallet checkout & 7-day slot scheduling unlock in Phase 2 (Wallet & Orders).',
-                        style: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              PrimaryButton(
-                label: 'Got it',
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 }
 
 class _MenuHeader extends StatelessWidget {
   const _MenuHeader({
-    required this.firstName,
+    required this.greeting,
     required this.address,
+    required this.walletBalance,
+    required this.unreadNotifications,
     required this.onAddressTap,
+    required this.onWalletTap,
+    required this.onNotificationTap,
   });
 
-  final String firstName;
+  final String greeting;
   final DeliveryAddress? address;
+  final int walletBalance;
+  final int unreadNotifications;
   final VoidCallback onAddressTap;
+  final VoidCallback onWalletTap;
+  final VoidCallback onNotificationTap;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +532,7 @@ class _MenuHeader extends StatelessWidget {
         AppSpacing.screenPadding,
         12,
         AppSpacing.screenPadding,
-        12,
+        10,
       ),
       decoration: const BoxDecoration(
         color: AppColors.background,
@@ -250,35 +544,88 @@ class _MenuHeader extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Hi, $firstName',
-                  style: AppTheme.screenTitle,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.rice_bowl_rounded,
-                      size: 16,
-                      color: AppColors.primaryDark,
-                    ),
-                    const SizedBox(width: 4),
                     Text(
-                      'PG Food',
-                      style: AppTheme.caption.copyWith(
+                      'PG FOOD • DAILY SUBSCRIPTIONS',
+                      style: AppTheme.labelSmall.copyWith(
                         color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      greeting,
+                      style: AppTheme.screenTitle.copyWith(fontSize: 22),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: onWalletTap,
+                borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius:
+                        BorderRadius.circular(AppSpacing.chipRadius),
+                    border: Border.all(color: AppColors.primaryFixed),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 16,
+                        color: AppColors.primaryDark,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '₹$walletBalance',
+                        style: AppTheme.labelSmall.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: onNotificationTap,
+                borderRadius: BorderRadius.circular(20),
+                child: Stack(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: AppColors.surfaceContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.notifications_none_rounded,
+                        size: 20,
+                      ),
+                    ),
+                    if (unreadNotifications > 0)
+                      Positioned(
+                        top: 7,
+                        right: 7,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -292,16 +639,16 @@ class _MenuHeader extends StatelessWidget {
               children: [
                 const Icon(
                   Icons.location_on_rounded,
-                  size: 18,
+                  size: 17,
                   color: AppColors.primaryDark,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     address != null
                         ? '${address!.label.displayName}: ${address!.shortSummary}'
-                        : 'Add delivery address',
-                    style: AppTheme.body.copyWith(
+                        : 'Select PG delivery address',
+                    style: AppTheme.caption.copyWith(
                       fontSize: 13,
                       color: AppColors.textSecondary,
                     ),
@@ -324,61 +671,648 @@ class _MenuHeader extends StatelessWidget {
 }
 
 class _MealTabBar extends StatelessWidget {
-  const _MealTabBar({required this.selected, required this.onSelect});
+  const _MealTabBar({
+    required this.selected,
+    required this.commerce,
+    required this.onSelect,
+  });
 
   final MealType selected;
+  final CommerceState commerce;
   final ValueChanged<MealType> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.background,
+    return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenPadding,
         12,
         AppSpacing.screenPadding,
         4,
       ),
-      child: Row(
-        children: MealType.values.map((tab) {
-          final isSelected = tab == selected;
-          return Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: tab == MealType.dinner ? 0 : 8,
-              ),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: MealType.values.map((tab) {
+            final isSelected = tab == selected;
+            final sub = commerce.subscriptionFor(tab);
+            final isActiveSub = sub?.status == SubscriptionStatus.active;
+            return Expanded(
               child: InkWell(
                 onTap: () => onSelect(tab),
-                borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+                borderRadius: BorderRadius.circular(9),
                 child: Container(
-                  height: 40,
+                  height: 38,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.surfaceAlt,
-                    borderRadius:
-                        BorderRadius.circular(AppSpacing.chipRadius),
-                    border: Border.all(
-                      color:
-                          isSelected ? AppColors.primary : AppColors.border,
-                    ),
+                    color:
+                        isSelected ? AppColors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(
-                    tab.displayName,
-                    style: AppTheme.body.copyWith(
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
-                      color: isSelected
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
-                    ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        tab.displayName,
+                        style: AppTheme.body.copyWith(
+                          fontWeight:
+                              isSelected ? FontWeight.w600 : FontWeight.w500,
+                          color: isSelected
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                      if (isActiveSub) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: AppColors.success,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+}
+
+class _HorizontalMealCard extends StatelessWidget {
+  const _HorizontalMealCard({
+    required this.item,
+    required this.isSubscribed,
+    required this.onTap,
+  });
+
+  final MenuItem item;
+  final bool isSubscribed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallbackIcon = switch (item.mealType) {
+      MealType.breakfast => Icons.free_breakfast_rounded,
+      MealType.lunch => Icons.lunch_dining_rounded,
+      MealType.dinner => Icons.dinner_dining_rounded,
+    };
+
+    return SizedBox(
+      width: 200,
+      child: Material(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+              border: Border.all(
+                color: isSubscribed ? AppColors.primary : AppColors.border,
+                width: isSubscribed ? 1.5 : 1,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: AppColors.cardShadow,
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
-          );
-        }).toList(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(11),
+                  ),
+                  child: Stack(
+                    children: [
+                      Container(
+                        height: 98,
+                        width: double.infinity,
+                        color: AppColors.primaryTint,
+                        child: item.imageUrl != null &&
+                                item.imageUrl!.isNotEmpty
+                            ? Image.network(
+                                item.imageUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Icon(
+                                  fallbackIcon,
+                                  size: 36,
+                                  color: AppColors.primaryDark,
+                                ),
+                              )
+                            : Icon(
+                                fallbackIcon,
+                                size: 36,
+                                color: AppColors.primaryDark,
+                              ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardSurface,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: VegNonVegMark(isVeg: item.isVeg, size: 12),
+                        ),
+                      ),
+                      if (isSubscribed)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.chipRadius),
+                            ),
+                            child: Text(
+                              'Subscribed',
+                              style: AppTheme.labelSmall.copyWith(
+                                color: AppColors.textPrimary,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: AppTheme.cardTitle.copyWith(fontSize: 14),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.servingQty,
+                          style: AppTheme.caption.copyWith(fontSize: 11.5),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Spacer(),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '₹${item.price}/day',
+                                style: AppTheme.body.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryDark,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              item.isAvailable ? 'Select' : 'Closed',
+                              style: AppTheme.labelSmall.copyWith(
+                                color: item.isAvailable
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InsufficientWalletBanner extends StatelessWidget {
+  const _InsufficientWalletBanner({
+    required this.balance,
+    required this.dailyBurn,
+    required this.onRecharge,
+  });
+
+  final int balance;
+  final int dailyBurn;
+  final VoidCallback onRecharge;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.errorContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppColors.error,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Insufficient Wallet Balance',
+                  style: AppTheme.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+                Text(
+                  dailyBurn > 0 && balance < dailyBurn
+                      ? 'Balance ₹$balance cannot cover ₹$dailyBurn/day active plans.'
+                      : 'Balance ₹$balance is below upcoming meal charges.',
+                  style: AppTheme.caption.copyWith(color: AppColors.textPrimary),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onRecharge,
+            child: Text(
+              'Recharge',
+              style: AppTheme.caption.copyWith(
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TomorrowMealBanner extends StatelessWidget {
+  const _TomorrowMealBanner({
+    required this.order,
+    required this.canCancel,
+    required this.onCancelTap,
+  });
+
+  final MealOrder order;
+  final bool canCancel;
+  final VoidCallback onCancelTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: AppColors.primary),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryTint,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.event_available_rounded,
+              size: 20,
+              color: AppColors.primaryDark,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tomorrow\'s ${order.mealType.displayName}',
+                  style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  '${order.itemName} • ₹${order.total} (${order.status.displayName})',
+                  style: AppTheme.caption,
+                ),
+              ],
+            ),
+          ),
+          if (canCancel)
+            TextButton(
+              onPressed: onCancelTap,
+              child: Text(
+                'Cancel Tomorrow\'s\n${order.mealType.displayName}',
+                textAlign: TextAlign.right,
+                style: AppTheme.labelSmall.copyWith(
+                  color: AppColors.error,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MealSummaryCard extends StatelessWidget {
+  const _MealSummaryCard({
+    required this.mealType,
+    required this.totalKcal,
+    required this.totalProtein,
+    required this.subscription,
+    required this.onTap,
+  });
+
+  final MealType mealType;
+  final int totalKcal;
+  final int totalProtein;
+  final MealSubscription? subscription;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSubActive = subscription?.status == SubscriptionStatus.active;
+
+    return Material(
+      color: AppColors.primaryTint,
+      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+            border: Border.all(color: AppColors.primaryFixed),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.restaurant_menu_rounded,
+                        size: 18,
+                        color: AppColors.primaryDark,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'TODAY\'S ${mealType.displayName.toUpperCase()}',
+                        style: AppTheme.labelSmall.copyWith(
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.chipRadius),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: isSubActive
+                                ? AppColors.success
+                                : AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isSubActive
+                              ? 'Plan Active'
+                              : 'Cooked Fresh',
+                          style: AppTheme.labelSmall.copyWith(
+                            color: isSubActive
+                                ? AppColors.success
+                                : AppColors.primaryDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SummaryMiniTile(
+                      label: 'Energy',
+                      value: '$totalKcal',
+                      unit: 'kcal',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _SummaryMiniTile(
+                      label: 'Protein',
+                      value: '$totalProtein',
+                      unit: 'g',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.eco_outlined,
+                        size: 15,
+                        color: AppColors.primaryDark,
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'Balanced PG hostel meal',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        'Macro Split',
+                        style: AppTheme.caption.copyWith(
+                          color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: AppColors.primaryDark,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryMiniTile extends StatelessWidget {
+  const _SummaryMiniTile({
+    required this.label,
+    required this.value,
+    required this.unit,
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: AppTheme.caption),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: AppTheme.sectionHeading.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Text(unit, style: AppTheme.labelSmall),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeliveryReminderCard extends StatelessWidget {
+  const _DeliveryReminderCard({
+    required this.address,
+    required this.slotTiming,
+    required this.onChangeTap,
+  });
+
+  final DeliveryAddress? address;
+  final String slotTiming;
+  final VoidCallback onChangeTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: AppColors.primaryFixed,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.delivery_dining_rounded,
+              size: 18,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  address != null
+                      ? 'Delivering to ${address!.shortSummary}'
+                      : 'Delivery slot',
+                  style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  'Arrives between $slotTiming',
+                  style: AppTheme.caption,
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onChangeTap,
+            child: Text(
+              'Change',
+              style: AppTheme.caption.copyWith(
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -431,6 +1365,48 @@ class _EmptyOrErrorState extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _CategorySubscribeCta extends StatelessWidget {
+  const _CategorySubscribeCta({
+    required this.mealType,
+    required this.subscription,
+    required this.onSubscribe,
+    required this.onResume,
+    required this.onManage,
+  });
+
+  final MealType mealType;
+  final MealSubscription? subscription;
+  final VoidCallback? onSubscribe;
+  final VoidCallback? onResume;
+  final VoidCallback? onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = subscription;
+    if (sub != null && sub.status == SubscriptionStatus.active) {
+      return SecondaryButton(
+        label: 'Subscribed for ${mealType.displayName} • Manage',
+        icon: Icons.check_circle_outline_rounded,
+        onPressed: onManage,
+      );
+    }
+
+    if (sub != null && sub.status == SubscriptionStatus.paused) {
+      return PrimaryButton(
+        label: 'Resume ${mealType.displayName} Subscription',
+        icon: Icons.play_arrow_rounded,
+        onPressed: onResume,
+      );
+    }
+
+    return PrimaryButton(
+      label: 'Subscribe for ${mealType.displayName}',
+      icon: Icons.autorenew_rounded,
+      onPressed: onSubscribe,
     );
   }
 }

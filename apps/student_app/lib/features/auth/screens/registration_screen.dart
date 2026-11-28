@@ -36,10 +36,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   int _stepIndex = 0;
   bool _acceptedPolicies = true;
   AddressLabel _selectedLabel = AddressLabel.pg;
-  double? _lat;
-  double? _lng;
-  bool _isLocating = false;
-  String? _locationNotice;
 
   @override
   void initState() {
@@ -88,30 +84,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     setState(() => _stepIndex = 1);
   }
 
-  Future<void> _useCurrentLocation() async {
-    setState(() {
-      _isLocating = true;
-      _locationNotice = null;
-    });
-    try {
-      final pos = await LocationHelper.getCurrentPosition();
-      if (!mounted) return;
-      setState(() {
-        _lat = pos.latitude;
-        _lng = pos.longitude;
-        _isLocating = false;
-        _locationNotice =
-            'Pinned: ${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}';
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLocating = false;
-        _locationNotice = e.toString().replaceFirst('Exception: ', '');
-      });
-    }
-  }
-
   Future<void> _submitRegistration() async {
     if (!(_addressFormKey.currentState?.validate() ?? false)) return;
 
@@ -127,8 +99,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ? null
           : _landmarkController.text.trim(),
       pincode: _pincodeController.text.trim(),
-      lat: _lat,
-      lng: _lng,
       isDefault: true,
     );
 
@@ -266,68 +236,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceAlt,
-              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryTint,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.location_on_rounded,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('PG / Hostel Map Pin', style: AppTheme.cardTitle),
-                          Text(
-                            _lat != null && _lng != null
-                                ? 'Location pinned (${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)})'
-                                : 'Drop a pin so deliveries reach the right gate',
-                            style: AppTheme.caption,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SecondaryButton(
-                  label: _isLocating
-                      ? 'Detecting location...'
-                      : 'Use current location',
-                  icon: Icons.my_location_rounded,
-                  onPressed: _isLocating ? null : _useCurrentLocation,
-                ),
-                if (_locationNotice != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _locationNotice!,
-                    style: AppTheme.caption.copyWith(
-                      color:
-                          _lat != null ? AppColors.success : AppColors.warning,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
           AppTextField(
             label: 'Flat / Room number *',
             controller: _roomController,

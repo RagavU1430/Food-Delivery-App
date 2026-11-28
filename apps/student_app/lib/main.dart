@@ -26,12 +26,10 @@ Future<void> main() async {
     ),
   );
 
-  if (!AppEnv.useMockBackend) {
-    await Supabase.initialize(
-      url: AppEnv.supabaseUrl,
-      publishableKey: AppEnv.supabaseAnonKey,
-    );
-  }
+  await Supabase.initialize(
+    url: AppEnv.supabaseUrl,
+    publishableKey: AppEnv.supabaseAnonKey,
+  );
 
   runApp(const ProviderScope(child: PgFoodApp()));
 }
