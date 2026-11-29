@@ -799,19 +799,7 @@ class _StitchMenuTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${item.calories}',
-                      style: AppTheme.body.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text('kcal', style: AppTheme.labelSmall),
-                  ],
-                ),
+
               ],
             ),
           ),

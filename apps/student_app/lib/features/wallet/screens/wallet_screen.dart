@@ -423,7 +423,13 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
                   children: _quickAmounts.map((amt) {
                     final selected = currentAmount == amt;
                     return ChoiceChip(
-                      label: Text('₹$amt'),
+                      label: Text(
+                        '₹$amt',
+                        style: AppTheme.body.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       selected: selected,
                       onSelected: (_) {
                         setState(() {
@@ -440,6 +446,7 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
                             BorderRadius.circular(AppSpacing.chipRadius),
                       ),
                       labelStyle: AppTheme.body.copyWith(
+                        color: AppColors.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
                     );
@@ -475,13 +482,23 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
                   children: PaymentMethod.values.map((m) {
                     final selected = _method == m;
                     return ChoiceChip(
-                      label: Text(m.displayName),
+                      label: Text(
+                        m.displayName,
+                        style: AppTheme.body.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       selected: selected,
                       onSelected: (_) => setState(() => _method = m),
                       selectedColor: AppColors.primaryTint,
                       backgroundColor: AppColors.surfaceAlt,
                       side: BorderSide(
                         color: selected ? AppColors.primary : AppColors.border,
+                      ),
+                      labelStyle: AppTheme.body.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
                       ),
                     );
                   }).toList(),

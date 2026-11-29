@@ -6,7 +6,6 @@ import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/brand_widgets.dart';
-import '../../menu/providers/menu_controller.dart';
 import '../../wallet/providers/commerce_controller.dart';
 import '../widgets/cancel_order_sheet.dart';
 
@@ -38,10 +37,18 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 
   DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  List<MealOrder> _filterOrders(List<MealOrder> orders) {
+  List<MealOrder> _filterOrders(
+    List<MealOrder> orders,
+    List<MealSubscription> subscriptions,
+  ) {
     final today = _dayOnly(DateTime.now());
+    final subscribedMealTypes = subscriptions
+        .where((sub) => sub.status != SubscriptionStatus.cancelled)
+        .map((sub) => sub.mealType)
+        .toSet();
     return orders.where((o) {
       final d = _dayOnly(o.orderDate);
+      if (!subscribedMealTypes.contains(o.mealType)) return false;
       return switch (_filter) {
         _OrderFilter.today => d == today,
         _OrderFilter.upcoming =>
@@ -97,7 +104,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final commerce = ref.watch(commerceControllerProvider);
-    final filteredOrders = _filterOrders(commerce.orders);
+    final visibleSubscriptions = commerce.subscriptions
+        .where((sub) => sub.status != SubscriptionStatus.cancelled)
+        .toList();
+    final filteredOrders = _filterOrders(
+      commerce.orders,
+      visibleSubscriptions,
+    );
     final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
 
     return SafeArea(
@@ -196,11 +209,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   // Subscription Management Section
                   _SubscriptionManagementCard(
                     commerce: commerce,
-                    onActivateMeal: (mealType) {
-                      ref.read(selectedMealTabProvider.notifier).state =
-                          mealType;
-                      goHomeShellTab(ref);
-                    },
+                    subscriptions: visibleSubscriptions,
                     onPause: (sub) => ref
                         .read(commerceControllerProvider.notifier)
                         .pauseSubscription(sub.id),
@@ -312,14 +321,14 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
 class _SubscriptionManagementCard extends StatelessWidget {
   const _SubscriptionManagementCard({
     required this.commerce,
-    required this.onActivateMeal,
+    required this.subscriptions,
     required this.onPause,
     required this.onResume,
     required this.onCancel,
   });
 
   final CommerceState commerce;
-  final ValueChanged<MealType> onActivateMeal;
+  final List<MealSubscription> subscriptions;
   final ValueChanged<MealSubscription> onPause;
   final ValueChanged<MealSubscription> onResume;
   final ValueChanged<MealSubscription> onCancel;
@@ -372,9 +381,15 @@ class _SubscriptionManagementCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          ...MealType.values.map((mealType) {
-            final sub = commerce.subscriptionFor(mealType);
-            final status = sub?.status;
+          if (subscriptions.isEmpty)
+            Text(
+              'You have no active meal subscriptions. Choose a meal on Home to start daily delivery.',
+              style: AppTheme.caption,
+            )
+          else
+            ...subscriptions.map((sub) {
+            final mealType = sub.mealType;
+            final status = sub.status;
             final (badgeText, badgeColor) = switch (status) {
               SubscriptionStatus.active => ('Active', AppColors.success),
               SubscriptionStatus.paused => ('Paused', AppColors.warning),
@@ -398,7 +413,7 @@ class _SubscriptionManagementCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '${mealType.displayName}${sub != null ? ' • ₹${sub.dailyPrice}/day' : ''}',
+                        '${mealType.displayName} • ₹${sub.dailyPrice}/day',
                         style: AppTheme.body.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -420,41 +435,24 @@ class _SubscriptionManagementCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (sub != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      '${sub.itemName} • Start: ${_fmtDate(sub.startDate)}'
-                      '${sub.endDate != null ? ' • End: ${_fmtDate(sub.endDate!)}' : ' • Ongoing'}',
-                      style: AppTheme.caption,
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      'Pick any ${mealType.displayName.toLowerCase()} dish on Home to activate daily delivery.',
-                      style: AppTheme.caption,
-                    ),
-                  ],
+                  const SizedBox(height: 3),
+                  Text(
+                    '${sub.itemName} • Start: ${_fmtDate(sub.startDate)}'
+                    '${sub.endDate != null ? ' • End: ${_fmtDate(sub.endDate!)}' : ' • Ongoing'}',
+                    style: AppTheme.caption,
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      if (sub == null ||
-                          sub.status == SubscriptionStatus.cancelled)
-                        _ActionChipButton(
-                          label: 'Activate',
-                          color: AppColors.primaryDark,
-                          onTap: () => onActivateMeal(mealType),
-                        ),
-                      if (sub != null && sub.status == SubscriptionStatus.paused)
+                      if (sub.status == SubscriptionStatus.paused)
                         _ActionChipButton(
                           label: 'Resume',
                           color: AppColors.success,
                           onTap: () => onResume(sub),
                         ),
-                      if (sub != null &&
-                          sub.status != SubscriptionStatus.cancelled)
-                        _ActionChipButton(
+                      _ActionChipButton(
                           label: 'Cancel Plan',
                           color: AppColors.error,
                           onTap: () => onCancel(sub),

@@ -236,42 +236,6 @@ class _ItemDetailBottomSheetBodyState
                     ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '₹${item.price}',
-                      style: AppTheme.screenTitle.copyWith(
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    Text('per day', style: AppTheme.caption),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _StatTile(
-                    label: 'Energy',
-                    value: '${item.calories}',
-                    unit: 'kcal',
-                    icon: Icons.local_fire_department_rounded,
-                    iconColor: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _StatTile(
-                    label: 'Protein',
-                    value: '${item.proteinG}',
-                    unit: 'g',
-                    icon: Icons.fitness_center_rounded,
-                    iconColor: AppColors.macroProtein,
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -447,55 +411,6 @@ class _ItemDetailBottomSheetBodyState
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.unit,
-    required this.icon,
-    required this.iconColor,
-  });
-
-  final String label;
-  final String value;
-  final String unit;
-  final IconData icon;
-  final Color iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: AppTheme.caption),
-              const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(value, style: AppTheme.sectionHeading),
-                  const SizedBox(width: 3),
-                  Text(unit, style: AppTheme.caption),
-                ],
-              ),
-            ],
-          ),
-          Icon(icon, color: iconColor, size: 20),
-        ],
       ),
     );
   }

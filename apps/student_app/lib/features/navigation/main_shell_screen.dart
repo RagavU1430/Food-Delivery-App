@@ -12,11 +12,32 @@ import '../profile/screens/profile_screen.dart';
 import '../wallet/screens/wallet_screen.dart';
 
 /// Bottom Navigation Shell (adds Admin tab automatically for admin accounts).
-class MainShellScreen extends ConsumerWidget {
+class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
+}
+
+class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+  late final PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(
+      initialPage: ref.read(mainShellTabIndexProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final isAdmin = ref.watch(authControllerProvider).session.isAdmin;
     final rawIndex = ref.watch(mainShellTabIndexProvider);
     final history = ref.watch(mainShellTabHistoryProvider);
@@ -29,6 +50,19 @@ class MainShellScreen extends ConsumerWidget {
     ];
     final selectedIndex = rawIndex >= pages.length ? 0 : rawIndex;
 
+    ref.listen<int>(mainShellTabIndexProvider, (_, nextIndex) {
+      final destination = nextIndex >= pages.length ? 0 : nextIndex;
+      if (!_pageController.hasClients ||
+          _pageController.page?.round() == destination) {
+        return;
+      }
+      _pageController.animateToPage(
+        destination,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    });
+
     return PopScope(
       canPop: history.isEmpty && selectedIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -37,37 +71,38 @@ class MainShellScreen extends ConsumerWidget {
         }
       },
       child: Scaffold(
-      backgroundColor: AppColors.background,
-      body: IndexedStack(
-        index: selectedIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.cardSurface,
-          border: Border(top: BorderSide(color: AppColors.border)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.cardShadow,
-              blurRadius: 12,
-              offset: Offset(0, -2),
-            ),
-          ],
+        backgroundColor: AppColors.background,
+        body: PageView(
+          controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
+          children: pages,
         ),
-        child: BottomNavigationBar(
-          currentIndex: selectedIndex,
-          onTap: (index) => selectShellTab(ref, index),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: AppColors.cardSurface,
-          elevation: 0,
-          selectedItemColor: AppColors.textPrimary,
-          unselectedItemColor: AppColors.textSecondary,
-          selectedLabelStyle: AppTheme.caption.copyWith(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.cardSurface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.cardShadow,
+                blurRadius: 12,
+                offset: Offset(0, -2),
+              ),
+            ],
           ),
-          unselectedLabelStyle: AppTheme.caption,
-          items: [
+          child: BottomNavigationBar(
+            currentIndex: selectedIndex,
+            onTap: (index) => selectShellTab(ref, index),
+            type: BottomNavigationBarType.fixed,
+            backgroundColor: AppColors.cardSurface,
+            elevation: 0,
+            selectedItemColor: AppColors.textPrimary,
+            unselectedItemColor: AppColors.textSecondary,
+            selectedLabelStyle: AppTheme.caption.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+            unselectedLabelStyle: AppTheme.caption,
+            items: [
             const BottomNavigationBarItem(
               icon: Icon(Icons.lunch_dining_outlined),
               activeIcon: Icon(
@@ -109,10 +144,10 @@ class MainShellScreen extends ConsumerWidget {
                 ),
                 label: 'Admin',
               ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
