@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../../widgets/app_buttons.dart';
 import '../../../widgets/brand_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../orders/widgets/cancel_order_sheet.dart';
+import '../../profile/widgets/address_setup_sheet.dart';
 import '../../wallet/providers/commerce_controller.dart';
 import '../providers/menu_controller.dart';
 import '../widgets/item_detail_sheet.dart';
@@ -32,6 +34,21 @@ class MenuScreen extends ConsumerStatefulWidget {
 class _MenuScreenState extends ConsumerState<MenuScreen> {
   int _lastTabIndex = 0;
   bool _turnForward = true;
+  Timer? _cutoffTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _cutoffTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _cutoffTimer?.cancel();
+    super.dispose();
+  }
 
   String _greetingForTime() {
     final hour = DateTime.now().hour;
@@ -48,6 +65,39 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     };
   }
 
+  ({MealType mealType, DateTime date, DateTime cutoff}) _nextOrderWindow(
+    AppSettings settings,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (final mealType in MealType.values) {
+      final cutoff = settings.orderCutoffFor(today, mealType);
+      if (now.isBefore(cutoff)) {
+        return (mealType: mealType, date: today, cutoff: cutoff);
+      }
+    }
+    final tomorrow = today.add(const Duration(days: 1));
+    return (
+      mealType: MealType.breakfast,
+      date: tomorrow,
+      cutoff: settings.orderCutoffFor(tomorrow, MealType.breakfast),
+    );
+  }
+
+  String _formatClock(DateTime value) {
+    final suffix = value.hour >= 12 ? 'PM' : 'AM';
+    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
+    return '${hour.toString()}:${value.minute.toString().padLeft(2, '0')} $suffix';
+  }
+
+  String _countdownTo(DateTime deadline) {
+    final left = deadline.difference(DateTime.now());
+    if (left.isNegative) return 'Cut-off passed';
+    final hours = left.inHours;
+    final minutes = left.inMinutes.remainder(60);
+    return hours > 0 ? '${hours}h ${minutes}m left' : '${minutes}m left';
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -58,13 +108,28 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     final menuAsync = ref.watch(filteredMenuItemsProvider);
     final commerce = ref.watch(commerceControllerProvider);
+    final nextWindow = _nextOrderWindow(commerce.settings);
+    final isSelectedMealPastCutoff =
+        !DateTime.now().isBefore(
+          commerce.settings.orderCutoffFor(DateTime.now(), selectedTab),
+        );
+    if (isSelectedMealPastCutoff && selectedTab != nextWindow.mealType) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(selectedMealTabProvider.notifier).state = nextWindow.mealType;
+        }
+      });
+    }
+    final activeMeal = isSelectedMealPastCutoff ? nextWindow.mealType : selectedTab;
 
     final firstName = authState.session.profile?.firstName ?? 'Student';
     final defaultAddress = authState.session.defaultAddress;
-    final activeSub = commerce.subscriptionFor(selectedTab);
+    final menuItems = menuAsync.valueOrNull ?? const <MenuItem>[];
+    final subscribableItems = menuItems.where((item) => item.isAvailable).toList();
+    final activeSub = commerce.subscriptionFor(activeMeal);
     final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
-    final selectedTomorrowCancelled = commerce.tomorrowCancelledFor(selectedTab);
-    final selectedTomorrowOrder = commerce.tomorrowOrderFor(selectedTab);
+    final selectedTomorrowCancelled = commerce.tomorrowCancelledFor(activeMeal);
+    final selectedTomorrowOrder = commerce.tomorrowOrderFor(activeMeal);
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,7 +148,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             onNotificationTap: () => _showNotificationsSheet(context, ref),
           ),
           _MealTabBar(
-            selected: selectedTab,
+            selected: activeMeal,
             commerce: commerce,
             onSelect: (tab) =>
                 ref.read(selectedMealTabProvider.notifier).state = tab,
@@ -180,8 +245,22 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                           dailyBurn: commerce.activeDailyBurn,
                           onRecharge: () => selectShellTab(ref, 2),
                         ),
+                      _OrderDeadlineBanner(
+                        mealType: activeMeal,
+                        isTomorrow: nextWindow.date.day != DateTime.now().day,
+                        deadline: nextWindow.cutoff,
+                        deadlineLabel: _formatClock(nextWindow.cutoff),
+                        countdown: _countdownTo(nextWindow.cutoff),
+                      ),
+                      const SizedBox(height: 12),
+                      if (defaultAddress == null) ...[
+                        _AddressRequiredCard(
+                          onTap: () => showAddressSetupSheet(context, ref),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _MealSummaryCard(
-                        mealType: selectedTab,
+                        mealType: activeMeal,
                         totalKcal: totalKcal,
                         totalProtein: totalProtein,
                         subscription: activeSub,
@@ -194,41 +273,19 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      _CategorySubscribeCta(
-                        mealType: selectedTab,
-                        subscription: activeSub,
-                        onSubscribe: summaryItems.isEmpty
-                            ? null
-                            : () => _showFixedMealSubscribeSheet(
-                                  context,
-                                  ref,
-                                  mealType: selectedTab,
-                                  items: summaryItems,
-                                ),
-                        onResume: activeSub == null
-                            ? null
-                            : () async {
-                                await ref
-                                    .read(commerceControllerProvider.notifier)
-                                    .resumeSubscription(activeSub.id);
-                              },
-                        onManage: activeSub == null
-                            ? null
-                            : () => selectShellTab(ref, 1),
-                      ),
+                      const SizedBox(height: 4),
                       if (hasAnySubscribedPlan ||
                           selectedTomorrowCancelled != null) ...[
                         const SizedBox(height: 12),
                         _StitchSkipTomorrowCard(
-                          mealType: selectedTab,
+                          mealType: activeMeal,
                           selectedOrder: selectedTomorrowOrder,
                           selectedCancelled: selectedTomorrowCancelled,
                           activeSubs: activeTomorrowSubs,
                           onCancelTap: () => showCancelTomorrowMealsSheet(
                             context,
                             ref,
-                            initialMeal: selectedTab,
+                            initialMeal: activeMeal,
                           ),
                         ),
                       ],
@@ -237,7 +294,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Today\'s ${selectedTab.displayName} Menu',
+                            '${nextWindow.date.day == DateTime.now().day ? 'Today\'s' : 'Tomorrow\'s'} ${activeMeal.displayName} Menu',
                             style: AppTheme.cardTitle,
                           ),
                           Container(
@@ -274,7 +331,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       const SizedBox(height: 4),
                       _DeliveryReminderCard(
                         address: defaultAddress,
-                        slotTiming: _slotTiming(selectedTab),
+                          slotTiming: _slotTiming(activeMeal),
                         onChangeTap: () => _showAddressPicker(
                           context,
                           ref,
@@ -295,6 +352,37 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               ),
             ),
           ),
+          if (menuAsync.hasValue)
+            _StickySubscribeBar(
+              child: _CategorySubscribeCta(
+                mealType: activeMeal,
+                subscription: activeSub,
+                price: subscribableItems.isEmpty ? null : subscribableItems.first.price,
+                hasAddress: defaultAddress != null,
+                onSubscribe: subscribableItems.isEmpty
+                    ? null
+                    : () {
+                        if (defaultAddress == null) {
+                          showAddressSetupSheet(context, ref);
+                          return;
+                        }
+                        _showFixedMealSubscribeSheet(
+                          context,
+                          ref,
+                          mealType: activeMeal,
+                          items: subscribableItems,
+                        );
+                      },
+                onResume: activeSub == null
+                    ? null
+                    : () async {
+                        await ref
+                            .read(commerceControllerProvider.notifier)
+                            .resumeSubscription(activeSub.id);
+                      },
+                onManage: activeSub == null ? null : () => selectShellTab(ref, 1),
+              ),
+            ),
         ],
       ),
     );
@@ -1291,6 +1379,8 @@ class _CategorySubscribeCta extends StatelessWidget {
   const _CategorySubscribeCta({
     required this.mealType,
     required this.subscription,
+    required this.price,
+    required this.hasAddress,
     required this.onSubscribe,
     required this.onResume,
     required this.onManage,
@@ -1298,6 +1388,8 @@ class _CategorySubscribeCta extends StatelessWidget {
 
   final MealType mealType;
   final MealSubscription? subscription;
+  final int? price;
+  final bool hasAddress;
   final VoidCallback? onSubscribe;
   final VoidCallback? onResume;
   final VoidCallback? onManage;
@@ -1322,9 +1414,128 @@ class _CategorySubscribeCta extends StatelessWidget {
     }
 
     return PrimaryButton(
-      label: 'Subscribe for ${mealType.displayName}',
+      label: hasAddress
+          ? 'Subscribe to ${mealType.displayName}${price == null ? '' : ' · ₹$price/day'}'
+          : 'Add your PG address to subscribe',
       icon: Icons.autorenew_rounded,
       onPressed: onSubscribe,
+    );
+  }
+}
+
+class _StickySubscribeBar extends StatelessWidget {
+  const _StickySubscribeBar({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        10,
+        AppSpacing.screenPadding,
+        10,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.cardSurface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 10,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: SafeArea(top: false, child: child),
+    );
+  }
+}
+
+class _AddressRequiredCard extends StatelessWidget {
+  const _AddressRequiredCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.primaryTint,
+      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.primaryFixed),
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.location_on_outlined, color: AppColors.primaryDark),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Add your PG address to start', style: AppTheme.cardTitle),
+                    Text(
+                      'Save a delivery address before subscribing to meals.',
+                      style: AppTheme.caption,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_rounded, color: AppColors.primaryDark),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OrderDeadlineBanner extends StatelessWidget {
+  const _OrderDeadlineBanner({
+    required this.mealType,
+    required this.isTomorrow,
+    required this.deadline,
+    required this.deadlineLabel,
+    required this.countdown,
+  });
+
+  final MealType mealType;
+  final bool isTomorrow;
+  final DateTime deadline;
+  final String deadlineLabel;
+  final String countdown;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Order deadline for ${mealType.displayName}: $deadlineLabel, $countdown',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.schedule_outlined, size: 18, color: AppColors.primaryDark),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${isTomorrow ? "Tomorrow's" : "Today's"} ${mealType.displayName}: order before $deadlineLabel',
+                style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(countdown, style: AppTheme.caption.copyWith(color: AppColors.primaryDark)),
+          ],
+        ),
+      ),
     );
   }
 }

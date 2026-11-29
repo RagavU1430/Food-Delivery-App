@@ -141,6 +141,20 @@ class AuthController extends StateNotifier<AuthUiState> {
     );
   }
 
+  Future<void> saveAddress(DeliveryAddress address) async {
+    state = state.copyWith(isBusy: true, clearError: true);
+    try {
+      await _repository.saveAddress(address);
+      final session = await _repository.restoreSession();
+      state = state.copyWith(isBusy: false, session: session);
+    } catch (e) {
+      state = state.copyWith(
+        isBusy: false,
+        errorMessage: _cleanError(e),
+      );
+    }
+  }
+
   Future<void> signOut() async {
     await _repository.signOut();
     state = const AuthUiState(isInitializing: false);

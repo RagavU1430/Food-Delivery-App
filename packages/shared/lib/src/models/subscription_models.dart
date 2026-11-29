@@ -416,6 +416,13 @@ class AppSettings {
     final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
     return DateTime(date.year, date.month, date.day, hour, minute);
   }
+
+  /// Meal start times are admin-configurable settings; this derives the
+  /// customer ordering deadline without changing the server contract.
+  DateTime orderCutoffFor(DateTime date, MealType mealType) {
+    return slotStartFor(date, mealType)
+        .subtract(Duration(hours: cutoffHours));
+  }
 }
 
 String _dateOnly(DateTime d) {

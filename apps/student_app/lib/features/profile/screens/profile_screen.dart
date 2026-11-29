@@ -83,7 +83,7 @@ class ProfileScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      profile?.name ?? 'Student',
+                      profile?.name ?? session.phone ?? 'Your profile',
                       style: AppTheme.sectionHeading,
                     ),
                     const SizedBox(width: 8),
@@ -352,15 +352,22 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SecondaryButton(
-            label: 'Log out',
-            icon: Icons.logout_rounded,
-            onPressed: () async {
-              await ref.read(authControllerProvider.notifier).signOut();
-              if (context.mounted) {
-                context.go(AppRoutes.login);
-              }
-            },
+          Align(
+            alignment: Alignment.center,
+            child: TextButton.icon(
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Log out'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+                minimumSize: const Size(48, 48),
+              ),
+              onPressed: () async {
+                await ref.read(authControllerProvider.notifier).signOut();
+                if (context.mounted) {
+                  context.go(AppRoutes.login);
+                }
+              },
+            ),
           ),
               ],
             ),

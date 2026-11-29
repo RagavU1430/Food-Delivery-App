@@ -56,6 +56,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     _areaController = TextEditingController();
     _landmarkController = TextEditingController();
     _pincodeController = TextEditingController();
+    if (existingName.isNotEmpty && existingName != 'New Student') {
+      _stepIndex = 1;
+    }
   }
 
   @override

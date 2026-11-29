@@ -5,6 +5,7 @@ import 'package:pg_food_shared/pg_food_shared.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_buttons.dart';
 import '../../../widgets/brand_widgets.dart';
 import '../../wallet/providers/commerce_controller.dart';
 import '../widgets/cancel_order_sheet.dart';
@@ -221,9 +222,17 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   const SizedBox(height: AppSpacing.md),
                   Text('Meal Orders', style: AppTheme.sectionHeading),
                   const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
+                  ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+                      stops: [0, 0.05, 0.88, 1],
+                    ).createShader(bounds),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                       children: _OrderFilter.values.map((f) {
                         final selected = _filter == f;
                         return Padding(
@@ -253,7 +262,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                             color: selected
                                 ? AppColors.textPrimary
                                 : AppColors.textSecondary,
-                          ),
+                      ),
+                    ),
                         ),
                       ),
                     ),
@@ -287,6 +297,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                       'Activate a meal subscription on Home to automatically generate daily orders.',
                       style: AppTheme.caption,
                       textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    SecondaryButton(
+                      label: 'Browse today\'s menu',
+                      icon: Icons.restaurant_menu_rounded,
+                      fullWidth: false,
+                      onPressed: () => goHomeShellTab(ref),
                     ),
                   ],
                 ),
