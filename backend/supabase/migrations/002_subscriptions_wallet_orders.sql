@@ -120,7 +120,8 @@ create table if not exists public.notifications (
 create index if not exists idx_notifications_user_created on public.notifications(user_id, created_at desc);
 
 -- 7. Derived wallet balance view (never edited directly)
-create or replace view public.wallet_balances as
+create or replace view public.wallet_balances
+with (security_invoker = true) as
 select
   p.id as user_id,
   coalesce(sum(wt.amount), 0)::integer as balance
