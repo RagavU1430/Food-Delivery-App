@@ -8,7 +8,9 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_buttons.dart';
+import '../../../widgets/brand_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../wallet/providers/commerce_controller.dart';
 
 /// Profile Screen styled with Stitch "Student Profile & Mess Contact" & PRD 5.6.
 class ProfileScreen extends ConsumerWidget {
@@ -16,15 +18,30 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(authControllerProvider).session;
+    final authState = ref.watch(authControllerProvider);
+    final session = authState.session;
     final profile = session.profile;
 
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Profile', style: AppTheme.screenTitle),
-          const SizedBox(height: AppSpacing.sm),
+          StitchTopBar(
+            title: 'Profile',
+            isRefreshing: authState.isInitializing,
+            onBack: () => popShellTab(ref),
+            onRefresh: () async {
+              await Future.wait([
+                ref.read(authControllerProvider.notifier).restore(),
+                ref.read(commerceControllerProvider.notifier).refreshAll(),
+              ]);
+            },
+            onHome: () => goHomeShellTab(ref),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              children: [
           // Stitch Profile Header Card
           Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
@@ -336,6 +353,9 @@ class ProfileScreen extends ConsumerWidget {
                 context.go(AppRoutes.login);
               }
             },
+          ),
+              ],
+            ),
           ),
         ],
       ),

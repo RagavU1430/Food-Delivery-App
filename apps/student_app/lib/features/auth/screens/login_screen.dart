@@ -60,16 +60,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: AppSpacing.md),
-              const Center(
-                child: PgFoodLogo(size: 72, showSubtitle: true),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+        child: Column(
+          children: [
+            StitchTopBar(
+              title: _isSignUp ? 'Create Account' : 'PG Food',
+              isRefreshing: authState.isInitializing,
+              onBack: () {
+                if (_isSignUp) {
+                  setState(() => _isSignUp = false);
+                }
+                ref.read(authControllerProvider.notifier).clearError();
+              },
+              onRefresh: () {
+                _phoneController.clear();
+                _passwordController.clear();
+                ref.read(authControllerProvider.notifier).clearError();
+              },
+              onHome: () {
+                setState(() => _isSignUp = false);
+                ref.read(authControllerProvider.notifier).clearError();
+              },
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(
+                      child: PgFoodLogo(size: 58, showSubtitle: true),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
               Form(
                 key: _formKey,
                 child: Container(
@@ -200,6 +221,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ],
           ),
+        ),
+      ),
+          ],
         ),
       ),
     );

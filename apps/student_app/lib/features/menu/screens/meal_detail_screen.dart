@@ -1,14 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
 
+import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/brand_widgets.dart';
+import '../providers/menu_controller.dart';
 
 /// Stitch "Meal Detail Screen" showing macro split donut chart and
 /// calorie distribution per item for the selected meal slot.
-class MealDetailScreen extends StatelessWidget {
+class MealDetailScreen extends ConsumerWidget {
   const MealDetailScreen({
     super.key,
     required this.mealType,
@@ -19,9 +23,15 @@ class MealDetailScreen extends StatelessWidget {
   final List<MenuItem> items;
 
   @override
-  Widget build(BuildContext context) {
-    final availableItems = items.where((i) => i.isAvailable).toList();
-    final sourceItems = availableItems.isNotEmpty ? availableItems : items;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liveItemsAsync = ref.watch(menuItemsProvider);
+    final liveForSlot = liveItemsAsync.valueOrNull
+        ?.where((i) => i.mealType == mealType)
+        .toList();
+    final sourceAll =
+        (liveForSlot != null && liveForSlot.isNotEmpty) ? liveForSlot : items;
+    final availableItems = sourceAll.where((i) => i.isAvailable).toList();
+    final sourceItems = availableItems.isNotEmpty ? availableItems : sourceAll;
 
     final totalKcal = sourceItems.fold<int>(0, (sum, i) => sum + i.calories);
     final totalProtein = sourceItems.fold<int>(0, (sum, i) => sum + i.proteinG);
@@ -33,13 +43,24 @@ class MealDetailScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text('${mealType.displayName} Nutrition'),
-      ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            StitchTopBar(
+              title: '${mealType.displayName} Nutrition',
+              isRefreshing: liveItemsAsync.isLoading,
+              onBack: () => Navigator.of(context).pop(),
+              onRefresh: () => ref.refresh(menuItemsProvider.future),
+              onHome: () {
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                goHomeShellTab(ref);
+              },
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -277,6 +298,9 @@ class MealDetailScreen extends StatelessWidget {
               'Approximate values based on standard PG hostel kitchen portion sizes.',
               style: AppTheme.caption,
               textAlign: TextAlign.center,
+            ),
+          ],
+        ),
             ),
           ],
         ),

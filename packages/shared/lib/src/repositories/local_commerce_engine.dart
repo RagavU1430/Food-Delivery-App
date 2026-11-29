@@ -623,6 +623,111 @@ class LocalCommerceEngine {
     return updated;
   }
 
+  Future<List<MealOrder>> cancelTomorrowMeals({
+    required String userId,
+    required List<MealType> mealTypes,
+    required DateTime targetDate,
+    required String reason,
+    DateTime? nowOverride,
+  }) async {
+    await _ensureHydrated();
+    final dayOnly = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    final now = nowOverride ?? DateTime.now();
+    final cancelled = <MealOrder>[];
+
+    for (final mealType in mealTypes) {
+      var idx = _orders.indexWhere((o) {
+        final d = DateTime(o.orderDate.year, o.orderDate.month, o.orderDate.day);
+        return o.userId == userId &&
+            o.mealType == mealType &&
+            d == dayOnly &&
+            (o.status == MealOrderStatus.scheduled ||
+                o.status == MealOrderStatus.confirmed);
+      });
+
+      if (idx == -1) {
+        // Ensure tomorrow's order exists if active subscription exists
+        final subIdx = _subscriptions.indexWhere(
+          (s) =>
+              s.userId == userId &&
+              s.mealType == mealType &&
+              s.status == SubscriptionStatus.active,
+        );
+        if (subIdx == -1) continue;
+        final sub = _subscriptions[subIdx];
+        final created = MealOrder(
+          id: _nextId('ord'),
+          userId: userId,
+          subscriptionId: sub.id,
+          menuItemId: sub.menuItemId,
+          itemName: sub.itemName,
+          isVeg: true,
+          mealType: mealType,
+          unitPrice: sub.dailyPrice,
+          orderDate: dayOnly,
+          total: sub.dailyPrice,
+          status: MealOrderStatus.scheduled,
+          createdAt: now,
+        );
+        _orders.insert(0, created);
+        idx = 0;
+      }
+
+      final order = _orders[idx];
+      if (!order.canCancelAt(now, _settings)) {
+        throw StateError(
+          'Cancellation cutoff (${_settings.cutoffHours}h before slot) has passed.',
+        );
+      }
+
+      final wasDebited = _transactions.any(
+        (t) => t.type == WalletTransactionType.debit && t.orderId == order.id,
+      );
+      final updated = order.copyWith(
+        status: MealOrderStatus.cancelled,
+        cancelReason: reason,
+        cancelledAt: now,
+      );
+      _orders[idx] = updated;
+      cancelled.add(updated);
+
+      if (wasDebited) {
+        _transactions.insert(
+          0,
+          WalletTransaction(
+            id: _nextId('tx'),
+            userId: userId,
+            amount: order.total,
+            type: WalletTransactionType.refund,
+            orderId: order.id,
+            note: 'Refund for cancelled ${order.mealType.displayName}',
+            createdAt: now,
+          ),
+        );
+      }
+      _notifications.insert(
+        0,
+        AppNotificationItem(
+          id: _nextId('notif'),
+          userId: userId,
+          type: AppNotificationType.orderCancelled,
+          title: '${order.mealType.displayName} Cancelled',
+          body: wasDebited
+              ? 'Cancelled ${order.itemName}. ₹${order.total} refunded to wallet.'
+              : 'Cancelled ${order.itemName}. No wallet deduction was made.',
+          createdAt: now,
+        ),
+      );
+    }
+
+    if (cancelled.isEmpty) {
+      throw StateError('No active tomorrow meals found to cancel.');
+    }
+
+    await _persist();
+    return cancelled;
+  }
+
   Future<List<AppNotificationItem>> getNotifications(String userId) async {
     await _ensureHydrated();
     return _notifications.where((n) => n.userId == userId).toList();
@@ -778,6 +883,22 @@ class LocalOrderRepository implements OrderRepository {
       _engine.cancelOrder(
         userId: userId,
         orderId: orderId,
+        reason: reason,
+        nowOverride: nowOverride,
+      );
+
+  @override
+  Future<List<MealOrder>> cancelTomorrowMeals({
+    required String userId,
+    required List<MealType> mealTypes,
+    required DateTime targetDate,
+    required String reason,
+    DateTime? nowOverride,
+  }) =>
+      _engine.cancelTomorrowMeals(
+        userId: userId,
+        mealTypes: mealTypes,
+        targetDate: targetDate,
         reason: reason,
         nowOverride: nowOverride,
       );

@@ -6,6 +6,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const _supabaseTokenKey = 'pg_food_supabase_session_token_v1';
 
 final mainShellTabIndexProvider = StateProvider<int>((ref) => 0);
+final mainShellTabHistoryProvider = StateProvider<List<int>>((ref) => const []);
+
+void selectShellTab(WidgetRef ref, int nextIndex) {
+  final current = ref.read(mainShellTabIndexProvider);
+  if (current == nextIndex) return;
+  final history = ref.read(mainShellTabHistoryProvider);
+  ref.read(mainShellTabHistoryProvider.notifier).state = [...history, current];
+  ref.read(mainShellTabIndexProvider.notifier).state = nextIndex;
+}
+
+void popShellTab(WidgetRef ref) {
+  final history = [...ref.read(mainShellTabHistoryProvider)];
+  if (history.isEmpty) {
+    ref.read(mainShellTabIndexProvider.notifier).state = 0;
+    return;
+  }
+  final previous = history.removeLast();
+  ref.read(mainShellTabHistoryProvider.notifier).state = history;
+  ref.read(mainShellTabIndexProvider.notifier).state = previous;
+}
+
+void goHomeShellTab(WidgetRef ref) {
+  ref.read(mainShellTabHistoryProvider.notifier).state = const [];
+  ref.read(mainShellTabIndexProvider.notifier).state = 0;
+}
 
 final supabaseSessionStoreProvider = Provider<SupabaseSessionStore>((ref) {
   return SupabaseSessionStore(

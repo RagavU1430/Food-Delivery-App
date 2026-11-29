@@ -19,6 +19,7 @@ class MainShellScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(authControllerProvider).session.isAdmin;
     final rawIndex = ref.watch(mainShellTabIndexProvider);
+    final history = ref.watch(mainShellTabHistoryProvider);
     final pages = [
       const MenuScreen(),
       const OrdersScreen(),
@@ -28,7 +29,14 @@ class MainShellScreen extends ConsumerWidget {
     ];
     final selectedIndex = rawIndex >= pages.length ? 0 : rawIndex;
 
-    return Scaffold(
+    return PopScope(
+      canPop: history.isEmpty && selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          popShellTab(ref);
+        }
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: IndexedStack(
         index: selectedIndex,
@@ -48,8 +56,7 @@ class MainShellScreen extends ConsumerWidget {
         ),
         child: BottomNavigationBar(
           currentIndex: selectedIndex,
-          onTap: (index) =>
-              ref.read(mainShellTabIndexProvider.notifier).state = index,
+          onTap: (index) => selectShellTab(ref, index),
           type: BottomNavigationBarType.fixed,
           backgroundColor: AppColors.cardSurface,
           elevation: 0,
@@ -105,6 +112,7 @@ class MainShellScreen extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }

@@ -6,7 +6,8 @@ import '../models/menu_item.dart';
 import '../models/subscription_models.dart';
 import '../models/user_profile.dart';
 import '../models/wallet_models.dart';
-import 'admin_repository.dart';
+import '../repositories/admin_repository.dart';
+import '../utils/auth_security.dart';
 import 'auth_repository.dart';
 import 'commerce_repositories.dart';
 import 'menu_repository.dart';
@@ -64,9 +65,13 @@ class SupabaseAuthRepository implements AuthRepository {
     required String phoneE164,
     required String password,
   }) async {
+    final digest = AuthSecurity.hashLoginCredentials(
+      phoneE164: phoneE164,
+      password: password,
+    );
     final res = await _client.rpc(
       'mobile_sign_in',
-      params: {'p_phone': phoneE164, 'p_password': password},
+      params: {'p_phone': phoneE164, 'p_password': digest},
     );
     return _parseAuthResponse(res);
   }
@@ -76,9 +81,13 @@ class SupabaseAuthRepository implements AuthRepository {
     required String phoneE164,
     required String password,
   }) async {
+    final digest = AuthSecurity.hashLoginCredentials(
+      phoneE164: phoneE164,
+      password: password,
+    );
     final res = await _client.rpc(
       'mobile_sign_up',
-      params: {'p_phone': phoneE164, 'p_password': password},
+      params: {'p_phone': phoneE164, 'p_password': digest},
     );
     return _parseAuthResponse(res);
   }
@@ -467,6 +476,33 @@ class SupabaseOrderRepository implements OrderRepository {
       },
     );
     return MealOrder.fromJson(Map<String, dynamic>.from(row as Map));
+  }
+
+  @override
+  Future<List<MealOrder>> cancelTomorrowMeals({
+    required String userId,
+    required List<MealType> mealTypes,
+    required DateTime targetDate,
+    required String reason,
+    DateTime? nowOverride,
+  }) async {
+    final token = await _requireToken();
+    final dateOnly = DateTime(targetDate.year, targetDate.month, targetDate.day)
+        .toIso8601String()
+        .split('T')
+        .first;
+    final rows = await _client.rpc(
+      'app_cancel_tomorrow_meals',
+      params: {
+        'p_token': token,
+        'p_meal_types': mealTypes.map((e) => e.name).toList(),
+        'p_target_date': dateOnly,
+        'p_reason': reason,
+      },
+    ) as List<dynamic>;
+    return rows
+        .map((e) => MealOrder.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 }
 

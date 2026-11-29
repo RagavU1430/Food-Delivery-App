@@ -91,7 +91,7 @@ class AuthController extends StateNotifier<AuthUiState> {
     } catch (e) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage: _cleanError(e),
+        errorMessage: isSignUp ? _cleanSignUpError(e) : 'Wrong number or password',
       );
       return null;
     }
@@ -153,7 +153,22 @@ class AuthController extends StateNotifier<AuthUiState> {
   }
 
   String _cleanError(Object error) {
-    return error.toString().replaceFirst('Exception: ', '');
+    final msg = error.toString().replaceFirst('Exception: ', '').trim();
+    if (msg.isEmpty || msg.length > 90 || msg.contains('PostgrestException')) {
+      return 'Something went wrong. Please try again';
+    }
+    return msg;
+  }
+
+  String _cleanSignUpError(Object error) {
+    final raw = error.toString().toLowerCase();
+    if (raw.contains('already registered') || raw.contains('duplicate')) {
+      return 'Number already registered. Please Sign In';
+    }
+    if (raw.contains('password')) {
+      return 'Password must be at least 6 characters';
+    }
+    return 'Wrong number or password';
   }
 }
 

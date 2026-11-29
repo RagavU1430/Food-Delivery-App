@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/address.dart';
 import '../models/menu_item.dart';
 import '../models/user_profile.dart';
+import '../utils/auth_security.dart';
 import 'auth_repository.dart';
 import 'menu_repository.dart';
 
@@ -81,8 +82,13 @@ class MockAuthRepository implements AuthRepository {
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (password.length < 6) {
-      throw Exception('Password must be at least 6 characters.');
+      throw Exception('Wrong number or password');
     }
+    // Hash credentials with SHA-256 even in mock mode so no plaintext secret is stored.
+    AuthSecurity.hashLoginCredentials(
+      phoneE164: phoneE164,
+      password: password,
+    );
     _activePhone = phoneE164;
 
     if (phoneE164.endsWith('99999') && _profile == null) {

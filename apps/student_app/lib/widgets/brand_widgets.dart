@@ -138,3 +138,127 @@ class StatusChip extends StatelessWidget {
   }
 }
 
+/// Consistent Stitch-themed header bar with Back, Refresh, and Home controls.
+class StitchTopBar extends StatelessWidget {
+  const StitchTopBar({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.onRefresh,
+    this.onHome,
+    this.isRefreshing = false,
+    this.trailing,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final VoidCallback? onRefresh;
+  final VoidCallback? onHome;
+  final bool isRefreshing;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        10,
+        AppSpacing.screenPadding,
+        10,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.background,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          _HeaderIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back',
+            onTap: onBack,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.sectionHeading.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (trailing != null) ...[
+            trailing!,
+            const SizedBox(width: 6),
+          ],
+          _HeaderIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Refresh',
+            isLoading: isRefreshing,
+            onTap: isRefreshing ? null : onRefresh,
+          ),
+          const SizedBox(width: 6),
+          _HeaderIconButton(
+            icon: Icons.home_outlined,
+            tooltip: 'Home',
+            onTap: onHome,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    this.onTap,
+    this.isLoading = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(99),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.cardSurface,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.border),
+          ),
+          alignment: Alignment.center,
+          child: isLoading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primaryDark,
+                  ),
+                )
+              : Icon(
+                  icon,
+                  size: 19,
+                  color: onTap == null
+                      ? AppColors.textSecondary
+                      : AppColors.textPrimary,
+                ),
+        ),
+      ),
+    );
+  }
+}
+

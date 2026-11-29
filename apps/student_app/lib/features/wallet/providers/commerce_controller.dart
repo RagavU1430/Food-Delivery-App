@@ -76,6 +76,32 @@ class CommerceState {
     return null;
   }
 
+  MealOrder? tomorrowCancelledFor(MealType mealType) {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 1));
+    for (final o in orders) {
+      final d = DateTime(o.orderDate.year, o.orderDate.month, o.orderDate.day);
+      if (o.mealType == mealType &&
+          d == tomorrow &&
+          o.status == MealOrderStatus.cancelled) {
+        return o;
+      }
+    }
+    return null;
+  }
+
+  List<MealSubscription> get activeTomorrowSubscriptions {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 1));
+    return subscriptions.where((s) {
+      if (s.status != SubscriptionStatus.active) return false;
+      final alreadyCancelled = tomorrowCancelledFor(s.mealType) != null;
+      return !alreadyCancelled && s.isActiveOn(tomorrow);
+    }).toList();
+  }
+
   CommerceState copyWith({
     bool? isLoading,
     bool? isMutating,
@@ -231,6 +257,21 @@ class CommerceController extends StateNotifier<CommerceState> {
       () => _ref.read(orderRepositoryProvider).cancelOrder(
             userId: _userId,
             orderId: orderId,
+            reason: reason,
+          ),
+    );
+  }
+
+  Future<bool> cancelTomorrowMeals({
+    required List<MealType> mealTypes,
+    required DateTime targetDate,
+    required String reason,
+  }) async {
+    return _runMutation(
+      () => _ref.read(orderRepositoryProvider).cancelTomorrowMeals(
+            userId: _userId,
+            mealTypes: mealTypes,
+            targetDate: targetDate,
             reason: reason,
           ),
     );

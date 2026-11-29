@@ -224,9 +224,37 @@ List<Override> _testOverrides() {
   ];
 }
 
+class _FailingSignInAuthRepository extends MockAuthRepository {
+  @override
+  Future<AuthSessionState> signInWithPhonePassword({
+    required String phoneE164,
+    required String password,
+  }) async {
+    throw Exception(
+      'PostgrestException(message: invalid credentials hash mismatch, code: P0001, details: stack trace)',
+    );
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  group('AuthSecurity', () {
+    test('hashes login credentials with deterministic SHA-256 hex', () {
+      final hash1 = AuthSecurity.hashLoginCredentials(
+        phoneE164: '+919876543210',
+        password: 'secret123',
+      );
+      final hash2 = AuthSecurity.hashLoginCredentials(
+        phoneE164: '+919876543210',
+        password: 'secret123',
+      );
+      expect(hash1, hash2);
+      expect(hash1.length, 64);
+      expect(hash1.contains('secret123'), isFalse);
+    });
   });
 
   group('AuthValidators', () {
@@ -270,6 +298,7 @@ void main() {
     expect(find.text('Sign In'), findsWidgets);
     expect(find.text('Create Account'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Sign In').last);
     await tester.tap(find.text('Sign In').last);
     await tester.pump();
 
@@ -287,6 +316,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Email address'), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.home_outlined), findsOneWidget);
+  });
+
+  testWidgets('LoginScreen shows concise Wrong number or password on Sign In error',
+      (tester) async {
+    final overrides = _testOverrides();
+    overrides[0] = authRepositoryProvider.overrideWithValue(
+      _FailingSignInAuthRepository(),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: overrides,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, '9876543210');
+    await tester.enterText(find.byType(TextFormField).last, 'wrongpass');
+    await tester.ensureVisible(find.text('Sign In').last);
+    await tester.tap(find.text('Sign In').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wrong number or password'), findsOneWidget);
+    expect(find.textContaining('PostgrestException'), findsNothing);
   });
 
   testWidgets('Returning logged-in user skips login and goes directly to homepage',
@@ -407,7 +468,7 @@ void main() {
     expect(find.text('+919965681054'), findsOneWidget);
   });
 
-  testWidgets('MenuScreen renders categories, horizontal swipe cards, and detail',
+  testWidgets('MenuScreen de-congested Stitch layout has no horizontal swipe & supports tomorrow cancel',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -422,11 +483,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.home_outlined), findsOneWidget);
     expect(find.text('Breakfast'), findsOneWidget);
     expect(find.text('Lunch'), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
     expect(find.text('Subscribe for Breakfast'), findsOneWidget);
-    expect(find.text('Swipe Breakfast Meals'), findsOneWidget);
+    expect(find.text('Swipe Breakfast Meals'), findsNothing);
     expect(find.text('Podi Idli').first, findsOneWidget);
     expect(find.text('Macro Split'), findsOneWidget);
 
@@ -438,14 +502,21 @@ void main() {
       findsNothing,
     );
     expect(find.text('Activate Breakfast Subscription'), findsOneWidget);
-    await tester.tap(find.text('Back to Menu'));
+    // Back to Menu may be below viewport in test harness - use ensureVisible before tap
+    await tester.ensureVisible(find.text('Back to Menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back to Menu'), warnIfMissed: false);
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Currently unavailable'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // "Currently unavailable" is in the menu list; scroll down if needed
+    final scrollables = find.byType(Scrollable);
+    if (scrollables.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        find.text('Currently unavailable'),
+        200,
+        scrollable: scrollables.first,
+      );
+    }
     expect(find.text('Currently unavailable'), findsOneWidget);
 
     // Switch to Dinner tab and confirm prominent Subscribe for Dinner button
@@ -519,6 +590,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Insufficient Wallet Balance'), findsOneWidget);
+    expect(find.text('Skip Tomorrow\'s Food'), findsWidgets);
+    expect(find.text('Cancel Food'), findsWidgets);
+
+    final menuCancelFinder = find.descendant(
+      of: find.byType(MenuScreen),
+      matching: find.text('Cancel Food'),
+    );
+    final menuListFinder = find.descendant(
+      of: find.byType(MenuScreen),
+      matching: find.byType(ListView),
+    );
+    await tester.drag(menuListFinder.first, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    await tester.tap(menuCancelFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel Tomorrow\'s Food'), findsOneWidget);
+    await tester.ensureVisible(find.text('Confirm Cancellation (Save ₹45)'));
+    await tester.tap(find.text('Confirm Cancellation (Save ₹45)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tomorrow\'s Breakfast Skipped'), findsOneWidget);
 
     // Recharge ₹250 (>= ₹45/day) -> insufficient balance warning must clear on Home & Wallet
     final payment = await controller.rechargeWallet(

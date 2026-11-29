@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
 
+import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_buttons.dart';
@@ -72,55 +73,24 @@ class AdminScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenPadding,
-                  12,
-                  AppSpacing.screenPadding,
-                  8,
-                ),
-                child: Row(
-                  children: [
-                    if (showBackButton) ...[
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 36),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'PG FOOD • ADMIN CONTROL',
-                            style: AppTheme.labelSmall.copyWith(
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          Text('Admin Panel', style: AppTheme.screenTitle),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh Admin Data',
-                      onPressed: adminState.isLoading
-                          ? null
-                          : () => ref
-                              .read(adminControllerProvider.notifier)
-                              .refresh(),
-                      icon: adminState.isLoading || adminState.isMutating
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
-                ),
+              StitchTopBar(
+                title: 'Admin Panel',
+                isRefreshing: adminState.isLoading || adminState.isMutating,
+                onBack: () {
+                  if (showBackButton) {
+                    Navigator.of(context).pop();
+                  } else {
+                    popShellTab(ref);
+                  }
+                },
+                onRefresh: () =>
+                    ref.read(adminControllerProvider.notifier).refresh(),
+                onHome: () {
+                  if (showBackButton) {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                  }
+                  goHomeShellTab(ref);
+                },
               ),
               if (adminState.errorMessage != null)
                 Padding(

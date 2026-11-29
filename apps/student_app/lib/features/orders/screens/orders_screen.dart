@@ -98,46 +98,131 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   Widget build(BuildContext context) {
     final commerce = ref.watch(commerceControllerProvider);
     final filteredOrders = _filterOrders(commerce.orders);
+    final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
 
     return SafeArea(
-      child: RefreshIndicator(
-        color: AppColors.primaryDark,
-        backgroundColor: AppColors.cardSurface,
-        onRefresh: () =>
-            ref.read(commerceControllerProvider.notifier).refreshAll(),
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          children: [
-            Text('Orders & Plans', style: AppTheme.screenTitle),
-            const SizedBox(height: 10),
-            // Subscription Management Section
-            _SubscriptionManagementCard(
-              commerce: commerce,
-              onActivateMeal: (mealType) {
-                ref.read(selectedMealTabProvider.notifier).state = mealType;
-                ref.read(mainShellTabIndexProvider.notifier).state = 0;
-              },
-              onPause: (sub) => ref
-                  .read(commerceControllerProvider.notifier)
-                  .pauseSubscription(sub.id),
-              onResume: (sub) => ref
-                  .read(commerceControllerProvider.notifier)
-                  .resumeSubscription(sub.id),
-              onCancel: _confirmCancelSubscription,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text('Meal Orders', style: AppTheme.sectionHeading),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _OrderFilter.values.map((f) {
-                  final selected = _filter == f;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: InkWell(
-                      onTap: () => setState(() => _filter = f),
-                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StitchTopBar(
+            title: 'Orders & Plans',
+            isRefreshing: commerce.isLoading,
+            onBack: () => popShellTab(ref),
+            onRefresh: () =>
+                ref.read(commerceControllerProvider.notifier).refreshAll(),
+            onHome: () => goHomeShellTab(ref),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              color: AppColors.primaryDark,
+              backgroundColor: AppColors.cardSurface,
+              onRefresh: () =>
+                  ref.read(commerceControllerProvider.notifier).refreshAll(),
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                children: [
+                  if (activeTomorrowSubs.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.cardRadius),
+                        border: Border.all(color: AppColors.primary),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryTint,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.event_busy_rounded,
+                              size: 20,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Skip Tomorrow\'s Food',
+                                  style: AppTheme.body.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  'Cancel before cut-off & keep ₹${activeTomorrowSubs.fold<int>(0, (s, e) => s + e.dailyPrice)} in wallet',
+                                  style: AppTheme.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: () =>
+                                showCancelTomorrowMealsSheet(context, ref),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: AppColors.textPrimary,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              minimumSize: const Size(0, 36),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              'Cancel Food',
+                              style: AppTheme.labelSmall.copyWith(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  // Subscription Management Section
+                  _SubscriptionManagementCard(
+                    commerce: commerce,
+                    onActivateMeal: (mealType) {
+                      ref.read(selectedMealTabProvider.notifier).state =
+                          mealType;
+                      goHomeShellTab(ref);
+                    },
+                    onPause: (sub) => ref
+                        .read(commerceControllerProvider.notifier)
+                        .pauseSubscription(sub.id),
+                    onResume: (sub) => ref
+                        .read(commerceControllerProvider.notifier)
+                        .resumeSubscription(sub.id),
+                    onCancel: _confirmCancelSubscription,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('Meal Orders', style: AppTheme.sectionHeading),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _OrderFilter.values.map((f) {
+                        final selected = _filter == f;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: InkWell(
+                            onTap: () => setState(() => _filter = f),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.cardRadius),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -210,13 +295,15 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                     cutoffHours: commerce.settings.cutoffHours,
                     onCancelTap: () =>
                         showCancelOrderSheet(context, ref, order: order),
-                    onRechargeTap: () =>
-                        ref.read(mainShellTabIndexProvider.notifier).state = 2,
+                    onRechargeTap: () => selectShellTab(ref, 2),
                   ),
                 ),
               ),
-          ],
-        ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

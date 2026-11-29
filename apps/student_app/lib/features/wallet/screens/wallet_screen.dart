@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
 
+import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_buttons.dart';
+import '../../../widgets/brand_widgets.dart';
 import '../providers/commerce_controller.dart';
 
 /// Flexible Prepaid Wallet Screen:
@@ -22,33 +24,43 @@ class WalletScreen extends ConsumerWidget {
     final summary = commerce.summary;
 
     return SafeArea(
-      child: RefreshIndicator(
-        color: AppColors.primaryDark,
-        backgroundColor: AppColors.cardSurface,
-        onRefresh: () =>
-            ref.read(commerceControllerProvider.notifier).refreshAll(),
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.stars_rounded,
-                  size: 18,
-                  color: AppColors.primaryDark,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'FLEXIBLE PREPAID WALLET',
-                  style: AppTheme.labelSmall.copyWith(
-                    color: AppColors.primaryDark,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StitchTopBar(
+            title: 'Wallet & Ledger',
+            isRefreshing: commerce.isLoading,
+            onBack: () => popShellTab(ref),
+            onRefresh: () =>
+                ref.read(commerceControllerProvider.notifier).refreshAll(),
+            onHome: () => goHomeShellTab(ref),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              color: AppColors.primaryDark,
+              backgroundColor: AppColors.cardSurface,
+              onRefresh: () =>
+                  ref.read(commerceControllerProvider.notifier).refreshAll(),
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.stars_rounded,
+                        size: 18,
+                        color: AppColors.primaryDark,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'FLEXIBLE PREPAID WALLET',
+                        style: AppTheme.labelSmall.copyWith(
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text('Wallet & Ledger', style: AppTheme.screenTitle),
-            const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: AppSpacing.sm),
             // Balance Hero Card
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm),
@@ -260,8 +272,11 @@ class WalletScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
-        ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

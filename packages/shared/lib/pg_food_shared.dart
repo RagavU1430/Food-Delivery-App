@@ -13,3 +13,4 @@ export 'src/repositories/local_commerce_engine.dart';
 export 'src/repositories/menu_repository.dart';
 export 'src/repositories/mock_repositories.dart';
 export 'src/repositories/supabase_repositories.dart';
+export 'src/utils/auth_security.dart';

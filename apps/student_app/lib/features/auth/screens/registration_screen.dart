@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_buttons.dart';
 import '../../../widgets/app_text_field.dart';
+import '../../../widgets/brand_widgets.dart';
 import '../providers/auth_controller.dart';
 
 class RegistrationScreen extends ConsumerStatefulWidget {
@@ -117,20 +118,25 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: Text(
-          _stepIndex == 0 ? 'Complete your profile' : 'Delivery address',
-        ),
-        leading: _stepIndex == 1
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => setState(() => _stepIndex = 0),
-              )
-            : null,
-      ),
       body: SafeArea(
         child: Column(
           children: [
+            StitchTopBar(
+              title: _stepIndex == 0
+                  ? 'Complete your profile'
+                  : 'Delivery address',
+              isRefreshing: authState.isInitializing,
+              onBack: () {
+                if (_stepIndex == 1) {
+                  setState(() => _stepIndex = 0);
+                } else {
+                  context.go(AppRoutes.login);
+                }
+              },
+              onRefresh: () =>
+                  ref.read(authControllerProvider.notifier).restore(),
+              onHome: () => context.go(AppRoutes.login),
+            ),
             _StepIndicator(currentStep: _stepIndex),
             Expanded(
               child: SingleChildScrollView(

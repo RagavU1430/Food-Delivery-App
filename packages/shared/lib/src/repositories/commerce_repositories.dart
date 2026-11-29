@@ -73,4 +73,14 @@ abstract class OrderRepository {
     required String reason,
     DateTime? nowOverride,
   });
+
+  /// Cancels one or more upcoming meal slots for a future date (e.g. tomorrow)
+  /// before cutoff without terminating subscriptions.
+  Future<List<MealOrder>> cancelTomorrowMeals({
+    required String userId,
+    required List<MealType> mealTypes,
+    required DateTime targetDate,
+    required String reason,
+    DateTime? nowOverride,
+  });
 }

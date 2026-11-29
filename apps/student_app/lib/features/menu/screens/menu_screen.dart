@@ -15,8 +15,11 @@ import '../widgets/item_detail_sheet.dart';
 import '../widgets/menu_item_card.dart';
 import 'meal_detail_screen.dart';
 
-/// Home / Menu Screen with Breakfast/Lunch/Dinner categories, horizontal swipeable
-/// meal cards, subscription status & quick tomorrow-meal cancellation.
+/// Home / Menu Screen styled with Stitch Menu Screen:
+/// - Consistent Stitch top bar (Back, Refresh, Home)
+/// - Compact Breakfast / Lunch / Dinner category selector
+/// - Subscription CTA + Stitch "Skip Tomorrow's Food" cancellation banner
+/// - Airy Stitch dish tiles for today's kitchen menu (no horizontal swipe clutter)
 class MenuScreen extends ConsumerWidget {
   const MenuScreen({super.key});
 
@@ -45,12 +48,31 @@ class MenuScreen extends ConsumerWidget {
     final firstName = authState.session.profile?.firstName ?? 'Student';
     final defaultAddress = authState.session.defaultAddress;
     final activeSub = commerce.subscriptionFor(selectedTab);
-    final tomorrowOrder = commerce.tomorrowOrderFor(selectedTab);
+    final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
+    final selectedTomorrowCancelled = commerce.tomorrowCancelledFor(selectedTab);
+    final selectedTomorrowOrder = commerce.tomorrowOrderFor(selectedTab);
+    final isRefreshing = commerce.isLoading || menuAsync.isLoading;
 
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          StitchTopBar(
+            title: 'PG Food',
+            isRefreshing: isRefreshing,
+            onBack: () => popShellTab(ref),
+            onRefresh: () async {
+              await Future.wait([
+                ref.refresh(menuItemsProvider.future),
+                ref.read(commerceControllerProvider.notifier).refreshAll(),
+              ]);
+            },
+            onHome: () {
+              goHomeShellTab(ref);
+              ref.read(selectedMealTabProvider.notifier).state =
+                  MealType.breakfast;
+            },
+          ),
           _MenuHeader(
             greeting: '${_greetingForTime()}, $firstName',
             address: defaultAddress,
@@ -61,8 +83,7 @@ class MenuScreen extends ConsumerWidget {
               ref,
               authState.session.addresses,
             ),
-            onWalletTap: () =>
-                ref.read(mainShellTabIndexProvider.notifier).state = 2,
+            onWalletTap: () => selectShellTab(ref, 2),
             onNotificationTap: () => _showNotificationsSheet(context, ref),
           ),
           _MealTabBar(
@@ -113,31 +134,24 @@ class MenuScreen extends ConsumerWidget {
                       summaryItems.fold<int>(0, (s, i) => s + i.calories);
                   final totalProtein =
                       summaryItems.fold<int>(0, (s, i) => s + i.proteinG);
+                  final hasAnySubscribedPlan = commerce.subscriptions.any(
+                    (s) => s.status == SubscriptionStatus.active,
+                  );
 
                   return ListView(
                     key: ValueKey(selectedTab),
-                    padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenPadding,
+                      AppSpacing.sm,
+                      AppSpacing.screenPadding,
+                      AppSpacing.lg,
+                    ),
                     children: [
                       if (commerce.hasInsufficientBalanceIssue)
                         _InsufficientWalletBanner(
                           balance: commerce.summary.balance,
                           dailyBurn: commerce.activeDailyBurn,
-                          onRecharge: () => ref
-                              .read(mainShellTabIndexProvider.notifier)
-                              .state = 2,
-                        ),
-                      if (tomorrowOrder != null)
-                        _TomorrowMealBanner(
-                          order: tomorrowOrder,
-                          canCancel: tomorrowOrder.canCancelAt(
-                            DateTime.now(),
-                            commerce.settings,
-                          ),
-                          onCancelTap: () => showCancelOrderSheet(
-                            context,
-                            ref,
-                            order: tomorrowOrder,
-                          ),
+                          onRecharge: () => selectShellTab(ref, 2),
                         ),
                       _MealSummaryCard(
                         mealType: selectedTab,
@@ -174,56 +188,29 @@ class MenuScreen extends ConsumerWidget {
                               },
                         onManage: activeSub == null
                             ? null
-                            : () => ref
-                                .read(mainShellTabIndexProvider.notifier)
-                                .state = 1,
+                            : () => selectShellTab(ref, 1),
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Swipe ${selectedTab.displayName} Meals',
-                            style: AppTheme.cardTitle,
+                      if (hasAnySubscribedPlan ||
+                          selectedTomorrowCancelled != null) ...[
+                        const SizedBox(height: 12),
+                        _StitchSkipTomorrowCard(
+                          mealType: selectedTab,
+                          selectedOrder: selectedTomorrowOrder,
+                          selectedCancelled: selectedTomorrowCancelled,
+                          activeSubs: activeTomorrowSubs,
+                          onCancelTap: () => showCancelTomorrowMealsSheet(
+                            context,
+                            ref,
+                            initialMeal: selectedTab,
                           ),
-                          Text(
-                            '${items.length} items',
-                            style: AppTheme.caption,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      // Horizontal swipeable meal cards
-                      SizedBox(
-                        height: 224,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: items.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            final isSubscribedItem = activeSub != null &&
-                                activeSub.status == SubscriptionStatus.active &&
-                                activeSub.menuItemId == item.id;
-                            return _HorizontalMealCard(
-                              item: item,
-                              isSubscribed: isSubscribedItem,
-                              onTap: () => showItemDetailBottomSheet(
-                                context,
-                                ref,
-                                item: item,
-                              ),
-                            );
-                          },
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
+                      ],
+                      const SizedBox(height: 18),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Today\'s Available Menu',
+                            'Today\'s ${selectedTab.displayName} Menu',
                             style: AppTheme.cardTitle,
                           ),
                           Container(
@@ -237,7 +224,7 @@ class MenuScreen extends ConsumerWidget {
                                   BorderRadius.circular(AppSpacing.chipRadius),
                             ),
                             child: Text(
-                              'Fixed by Admin',
+                              '${items.length} dishes · Fixed',
                               style: AppTheme.labelSmall,
                             ),
                           ),
@@ -246,15 +233,10 @@ class MenuScreen extends ConsumerWidget {
                       const SizedBox(height: 10),
                       ...items.map(
                         (item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: MenuItemCard(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _StitchMenuTile(
                             item: item,
-                            onCardTap: () => showItemDetailBottomSheet(
-                              context,
-                              ref,
-                              item: item,
-                            ),
-                            onOrderTap: () => showItemDetailBottomSheet(
+                            onTap: () => showItemDetailBottomSheet(
                               context,
                               ref,
                               item: item,
@@ -262,6 +244,7 @@ class MenuScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 4),
                       _DeliveryReminderCard(
                         address: defaultAddress,
                         slotTiming: _slotTiming(selectedTab),
@@ -299,15 +282,23 @@ class MenuScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => _FixedMealSubscribeSheetBody(
-        mealType: mealType,
-        items: items,
-        anchorItem: planAnchorItem,
-        parentContext: context,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        minChildSize: 0.4,
+        maxChildSize: 0.95,
+        builder: (sheetCtx, scrollController) => _FixedMealSubscribeSheetBody(
+          mealType: mealType,
+          items: items,
+          anchorItem: planAnchorItem,
+          parentContext: context,
+          scrollController: scrollController,
+        ),
       ),
     );
   }
@@ -466,36 +457,21 @@ class _MenuHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenPadding,
-        12,
+        8,
         AppSpacing.screenPadding,
-        10,
+        8,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
+      color: AppColors.background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PG FOOD • DAILY SUBSCRIPTIONS',
-                      style: AppTheme.labelSmall.copyWith(
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      greeting,
-                      style: AppTheme.screenTitle.copyWith(fontSize: 22),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                child: Text(
+                  greeting,
+                  style: AppTheme.screenTitle.copyWith(fontSize: 21),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               InkWell(
@@ -686,15 +662,14 @@ class _MealTabBar extends StatelessWidget {
   }
 }
 
-class _HorizontalMealCard extends StatelessWidget {
-  const _HorizontalMealCard({
+/// Clean Stitch dish list row matching the Menu Screen design without heavy clutter.
+class _StitchMenuTile extends StatelessWidget {
+  const _StitchMenuTile({
     required this.item,
-    required this.isSubscribed,
     required this.onTap,
   });
 
   final MenuItem item;
-  final bool isSubscribed;
   final VoidCallback onTap;
 
   @override
@@ -705,8 +680,8 @@ class _HorizontalMealCard extends StatelessWidget {
       MealType.dinner => Icons.dinner_dining_rounded,
     };
 
-    return SizedBox(
-      width: 200,
+    return Opacity(
+      opacity: item.isAvailable ? 1.0 : 0.62,
       child: Material(
         color: AppColors.cardSurface,
         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
@@ -714,136 +689,86 @@ class _HorizontalMealCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
           child: Container(
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(
-                color: isSubscribed ? AppColors.primary : AppColors.border,
-                width: isSubscribed ? 1.5 : 1,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: AppColors.cardShadow,
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: AppColors.border),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(11),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    color: AppColors.primaryTint,
+                    child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                        ? Image.network(
+                            item.imageUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(
+                              fallbackIcon,
+                              size: 28,
+                              color: AppColors.primaryDark,
+                            ),
+                          )
+                        : Icon(
+                            fallbackIcon,
+                            size: 28,
+                            color: AppColors.primaryDark,
+                          ),
                   ),
-                  child: Stack(
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        height: 98,
-                        width: double.infinity,
-                        color: AppColors.primaryTint,
-                        child: item.imageUrl != null &&
-                                item.imageUrl!.isNotEmpty
-                            ? Image.network(
-                                item.imageUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(
-                                  fallbackIcon,
-                                  size: 36,
-                                  color: AppColors.primaryDark,
-                                ),
-                              )
-                            : Icon(
-                                fallbackIcon,
-                                size: 36,
-                                color: AppColors.primaryDark,
-                              ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: AppColors.cardSurface,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: VegNonVegMark(isVeg: item.isVeg, size: 12),
-                        ),
-                      ),
-                      if (isSubscribed)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.chipRadius),
-                            ),
+                      Row(
+                        children: [
+                          VegNonVegMark(isVeg: item.isVeg, size: 13),
+                          const SizedBox(width: 6),
+                          Expanded(
                             child: Text(
-                              'Subscribed',
-                              style: AppTheme.labelSmall.copyWith(
-                                color: AppColors.textPrimary,
-                                fontSize: 10,
-                              ),
+                              item.name,
+                              style: AppTheme.cardTitle.copyWith(fontSize: 15),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.servingQty,
+                        style: AppTheme.caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (!item.isAvailable) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Currently unavailable',
+                          style: AppTheme.labelSmall.copyWith(
+                            color: AppColors.error,
+                          ),
                         ),
+                      ],
                     ],
                   ),
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          style: AppTheme.cardTitle.copyWith(fontSize: 14),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.servingQty,
-                          style: AppTheme.caption.copyWith(fontSize: 11.5),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const Spacer(),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '₹${item.price}/day',
-                                style: AppTheme.body.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryDark,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              item.isAvailable ? 'View' : 'Closed',
-                              style: AppTheme.labelSmall.copyWith(
-                                color: item.isAvailable
-                                    ? AppColors.textPrimary
-                                    : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${item.calories}',
+                      style: AppTheme.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
+                    Text('kcal', style: AppTheme.labelSmall),
+                  ],
                 ),
               ],
             ),
@@ -919,69 +844,105 @@ class _InsufficientWalletBanner extends StatelessWidget {
   }
 }
 
-class _TomorrowMealBanner extends StatelessWidget {
-  const _TomorrowMealBanner({
-    required this.order,
-    required this.canCancel,
+class _StitchSkipTomorrowCard extends StatelessWidget {
+  const _StitchSkipTomorrowCard({
+    required this.mealType,
+    required this.selectedOrder,
+    required this.selectedCancelled,
+    required this.activeSubs,
     required this.onCancelTap,
   });
 
-  final MealOrder order;
-  final bool canCancel;
+  final MealType mealType;
+  final MealOrder? selectedOrder;
+  final MealOrder? selectedCancelled;
+  final List<MealSubscription> activeSubs;
   final VoidCallback onCancelTap;
 
   @override
   Widget build(BuildContext context) {
+    final isSelectedCancelled = selectedCancelled != null;
+    final hasAnyRemainingToCancel = activeSubs.isNotEmpty;
+    final totalSavable =
+        activeSubs.fold<int>(0, (sum, s) => sum + s.dailyPrice);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardSurface,
+        color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-        border: Border.all(color: AppColors.primary),
+        border: Border.all(
+          color: isSelectedCancelled ? AppColors.border : AppColors.primary,
+        ),
       ),
       child: Row(
         children: [
           Container(
-            width: 38,
-            height: 38,
-            decoration: const BoxDecoration(
-              color: AppColors.primaryTint,
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: isSelectedCancelled
+                  ? AppColors.surfaceContainer
+                  : AppColors.primaryTint,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.event_available_rounded,
+            child: Icon(
+              isSelectedCancelled
+                  ? Icons.event_available_outlined
+                  : Icons.event_busy_rounded,
               size: 20,
-              color: AppColors.primaryDark,
+              color: isSelectedCancelled
+                  ? AppColors.textSecondary
+                  : AppColors.primaryDark,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tomorrow\'s ${order.mealType.displayName}',
-                  style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
+                  isSelectedCancelled
+                      ? 'Tomorrow\'s ${mealType.displayName} Skipped'
+                      : 'Skip Tomorrow\'s Food',
+                  style: AppTheme.body.copyWith(fontWeight: FontWeight.w700),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  '${order.itemName} • ₹${order.total} (${order.status.displayName})',
+                  isSelectedCancelled
+                      ? 'Cancelled before cut-off • No wallet deduction'
+                      : selectedOrder != null
+                          ? 'Scheduled: ${selectedOrder!.itemName} • Save ₹$totalSavable if skipping'
+                          : 'Going out tomorrow? Cancel meals before cut-off & save ₹$totalSavable',
                   style: AppTheme.caption,
                 ),
               ],
             ),
           ),
-          if (canCancel)
-            TextButton(
+          if (hasAnyRemainingToCancel) ...[
+            const SizedBox(width: 8),
+            ElevatedButton(
               onPressed: onCancelTap,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.textPrimary,
+                elevation: 0,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(0, 36),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
               child: Text(
-                'Cancel Tomorrow\'s\n${order.mealType.displayName}',
-                textAlign: TextAlign.right,
+                isSelectedCancelled ? 'Manage' : 'Cancel Food',
                 style: AppTheme.labelSmall.copyWith(
-                  color: AppColors.error,
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -1353,12 +1314,14 @@ class _FixedMealSubscribeSheetBody extends ConsumerStatefulWidget {
     required this.items,
     required this.anchorItem,
     required this.parentContext,
+    required this.scrollController,
   });
 
   final MealType mealType;
   final List<MenuItem> items;
   final MenuItem anchorItem;
   final BuildContext parentContext;
+  final ScrollController scrollController;
 
   @override
   ConsumerState<_FixedMealSubscribeSheetBody> createState() =>
@@ -1412,11 +1375,14 @@ class _FixedMealSubscribeSheetBodyState
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        controller: widget.scrollController,
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.screenPadding,
           14,
           AppSpacing.screenPadding,
-          AppSpacing.sm,
+          MediaQuery.of(context).viewInsets.bottom +
+              MediaQuery.of(context).viewPadding.bottom +
+              AppSpacing.md,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
