@@ -227,50 +227,57 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                     shaderCallback: (bounds) => const LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+                      colors: [
+                        Colors.transparent,
+                        Colors.black,
+                        Colors.black,
+                        Colors.transparent,
+                      ],
                       stops: [0, 0.05, 0.88, 1],
                     ).createShader(bounds),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                      children: _OrderFilter.values.map((f) {
-                        final selected = _filter == f;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: InkWell(
-                            onTap: () => setState(() => _filter = f),
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.cardRadius),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.primary
-                              : AppColors.surfaceContainer,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.cardRadius),
-                        ),
-                        child: Text(
-                          f.label,
-                          style: AppTheme.body.copyWith(
-                            fontSize: 13,
-                            fontWeight:
-                                selected ? FontWeight.w600 : FontWeight.w500,
-                            color: selected
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary,
+                        children: _OrderFilter.values.map((f) {
+                          final selected = _filter == f;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: InkWell(
+                              onTap: () => setState(() => _filter = f),
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.cardRadius),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primary
+                                      : AppColors.surfaceContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.cardRadius,
+                                  ),
+                                ),
+                                child: Text(
+                                  f.label,
+                                  style: AppTheme.body.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: selected
+                                        ? AppColors.textPrimary
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
+                  ),
             const SizedBox(height: 12),
             if (filteredOrders.isEmpty)
               Container(

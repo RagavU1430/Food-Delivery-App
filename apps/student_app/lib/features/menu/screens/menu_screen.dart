@@ -34,11 +34,21 @@ class MenuScreen extends ConsumerStatefulWidget {
 class _MenuScreenState extends ConsumerState<MenuScreen> {
   int _lastTabIndex = 0;
   bool _turnForward = true;
+  bool _didAutoSelectInitialWindow = false;
   Timer? _cutoffTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _didAutoSelectInitialWindow) return;
+      _didAutoSelectInitialWindow = true;
+      final settings = ref.read(commerceControllerProvider).settings;
+      final nextWindow = _nextOrderWindow(settings);
+      if (ref.read(selectedMealTabProvider) != nextWindow.mealType) {
+        ref.read(selectedMealTabProvider.notifier).state = nextWindow.mealType;
+      }
+    });
     _cutoffTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
@@ -84,6 +94,24 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     );
   }
 
+  ({MealType mealType, DateTime date, DateTime cutoff}) _windowForMeal(
+    AppSettings settings,
+    MealType mealType,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayCutoff = settings.orderCutoffFor(today, mealType);
+    if (now.isBefore(todayCutoff)) {
+      return (mealType: mealType, date: today, cutoff: todayCutoff);
+    }
+    final tomorrow = today.add(const Duration(days: 1));
+    return (
+      mealType: mealType,
+      date: tomorrow,
+      cutoff: settings.orderCutoffFor(tomorrow, mealType),
+    );
+  }
+
   String _formatClock(DateTime value) {
     final suffix = value.hour >= 12 ? 'PM' : 'AM';
     final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
@@ -108,19 +136,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     final menuAsync = ref.watch(filteredMenuItemsProvider);
     final commerce = ref.watch(commerceControllerProvider);
-    final nextWindow = _nextOrderWindow(commerce.settings);
-    final isSelectedMealPastCutoff =
-        !DateTime.now().isBefore(
-          commerce.settings.orderCutoffFor(DateTime.now(), selectedTab),
-        );
-    if (isSelectedMealPastCutoff && selectedTab != nextWindow.mealType) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ref.read(selectedMealTabProvider.notifier).state = nextWindow.mealType;
-        }
-      });
-    }
-    final activeMeal = isSelectedMealPastCutoff ? nextWindow.mealType : selectedTab;
+    final nextWindow = _windowForMeal(commerce.settings, selectedTab);
+    final activeMeal = selectedTab;
 
     final firstName = authState.session.profile?.firstName ?? 'Student';
     final defaultAddress = authState.session.defaultAddress;

@@ -539,6 +539,33 @@ void main() {
 
   testWidgets('MenuScreen de-congested Stitch layout has no horizontal swipe & supports tomorrow cancel',
       (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pg_food_mock_session_v1': jsonEncode({
+        'phone': '+919876543210',
+        'profile': {
+          'id': 'demo-user-001',
+          'name': 'Ragav M',
+          'phone': '+919876543210',
+          'email': 'ragav@college.edu',
+          'role': 'customer',
+          'is_active': true,
+        },
+        'addresses': [
+          {
+            'id': 'addr-1',
+            'user_id': 'demo-user-001',
+            'label': 'pg',
+            'pg_name': 'Green Nest PG',
+            'room_no': '204',
+            'street': '4th Cross',
+            'area': 'Koramangala',
+            'pincode': '560034',
+            'is_default': true,
+          },
+        ],
+      }),
+    });
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: _testOverrides(),
@@ -558,13 +585,13 @@ void main() {
     expect(find.text('Breakfast'), findsOneWidget);
     expect(find.text('Lunch'), findsOneWidget);
     expect(find.text('Dinner'), findsOneWidget);
-    expect(find.text('Subscribe for Breakfast'), findsOneWidget);
+    expect(find.text('Subscribe to Breakfast · ₹45/day'), findsOneWidget);
     expect(find.text('Swipe Breakfast Meals'), findsNothing);
     expect(find.text('Podi Idli').first, findsOneWidget);
     expect(find.text('Macro Split'), findsOneWidget);
 
-    // Tapping Subscribe for Breakfast opens fixed-menu confirmation directly (no dish picker)
-    await tester.tap(find.text('Subscribe for Breakfast'));
+    // Tapping Subscribe to Breakfast opens fixed-menu confirmation directly (no dish picker)
+    await tester.tap(find.text('Subscribe to Breakfast · ₹45/day'));
     await tester.pumpAndSettle();
     expect(
       find.text('Choose your default daily breakfast dish. You can change or cancel individual days anytime.'),
@@ -588,15 +615,15 @@ void main() {
     }
     expect(find.text('Currently unavailable'), findsOneWidget);
 
-    // Switch to Dinner tab and confirm prominent Subscribe for Dinner button
+    // Switch to Dinner tab and confirm sticky Subscribe to Dinner button
     await tester.tap(find.text('Dinner'));
     await tester.pumpAndSettle();
-    expect(find.text('Subscribe for Dinner'), findsOneWidget);
+    expect(find.textContaining('Subscribe to Dinner'), findsOneWidget);
 
-    // Switch to Lunch tab and confirm prominent Subscribe for Lunch button + detail
+    // Switch to Lunch tab and confirm sticky Subscribe to Lunch button + detail
     await tester.tap(find.text('Lunch'));
     await tester.pumpAndSettle();
-    expect(find.text('Subscribe for Lunch'), findsOneWidget);
+    expect(find.textContaining('Subscribe to Lunch'), findsOneWidget);
     expect(find.text('Homestyle Veg Thali').first, findsOneWidget);
 
     // Open Stitch Meal Detail screen
@@ -659,8 +686,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Insufficient Wallet Balance'), findsOneWidget);
-    expect(find.text('Skip Tomorrow\'s Food'), findsWidgets);
-    expect(find.text('Cancel Food'), findsWidgets);
 
     final menuCancelFinder = find.descendant(
       of: find.byType(MenuScreen),
@@ -670,8 +695,10 @@ void main() {
       of: find.byType(MenuScreen),
       matching: find.byType(ListView),
     );
-    await tester.drag(menuListFinder.first, const Offset(0, -250));
+    await tester.drag(menuListFinder.first, const Offset(0, -320));
     await tester.pumpAndSettle();
+    expect(find.text('Skip Tomorrow\'s Food'), findsWidgets);
+    expect(find.text('Cancel Food'), findsWidgets);
     await tester.tap(menuCancelFinder);
     await tester.pumpAndSettle();
     expect(find.text('Cancel Tomorrow\'s Food'), findsOneWidget);
