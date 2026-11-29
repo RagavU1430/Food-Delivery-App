@@ -59,18 +59,14 @@ class MenuScreen extends ConsumerWidget {
         children: [
           StitchTopBar(
             title: 'PG Food',
+            showBack: false,
+            showHome: false,
             isRefreshing: isRefreshing,
-            onBack: () => popShellTab(ref),
             onRefresh: () async {
               await Future.wait([
                 ref.refresh(menuItemsProvider.future),
                 ref.read(commerceControllerProvider.notifier).refreshAll(),
               ]);
-            },
-            onHome: () {
-              goHomeShellTab(ref);
-              ref.read(selectedMealTabProvider.notifier).state =
-                  MealType.breakfast;
             },
           ),
           _MenuHeader(

@@ -446,12 +446,6 @@ class _SubscriptionManagementCard extends StatelessWidget {
                           color: AppColors.primaryDark,
                           onTap: () => onActivateMeal(mealType),
                         ),
-                      if (sub != null && sub.status == SubscriptionStatus.active)
-                        _ActionChipButton(
-                          label: 'Pause',
-                          color: AppColors.warning,
-                          onTap: () => onPause(sub),
-                        ),
                       if (sub != null && sub.status == SubscriptionStatus.paused)
                         _ActionChipButton(
                           label: 'Resume',

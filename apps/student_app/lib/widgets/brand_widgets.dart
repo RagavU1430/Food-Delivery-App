@@ -146,6 +146,8 @@ class StitchTopBar extends StatelessWidget {
     this.onBack,
     this.onRefresh,
     this.onHome,
+    this.showBack = true,
+    this.showHome = true,
     this.isRefreshing = false,
     this.trailing,
   });
@@ -154,6 +156,8 @@ class StitchTopBar extends StatelessWidget {
   final VoidCallback? onBack;
   final VoidCallback? onRefresh;
   final VoidCallback? onHome;
+  final bool showBack;
+  final bool showHome;
   final bool isRefreshing;
   final Widget? trailing;
 
@@ -172,12 +176,14 @@ class StitchTopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _HeaderIconButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: 'Back',
-            onTap: onBack,
-          ),
-          const SizedBox(width: 8),
+          if (showBack) ...[
+            _HeaderIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Back',
+              onTap: onBack,
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: Text(
               title,
@@ -199,12 +205,14 @@ class StitchTopBar extends StatelessWidget {
             isLoading: isRefreshing,
             onTap: isRefreshing ? null : onRefresh,
           ),
-          const SizedBox(width: 6),
-          _HeaderIconButton(
-            icon: Icons.home_outlined,
-            tooltip: 'Home',
-            onTap: onHome,
-          ),
+          if (showHome) ...[
+            const SizedBox(width: 6),
+            _HeaderIconButton(
+              icon: Icons.home_outlined,
+              tooltip: 'Home',
+              onTap: onHome,
+            ),
+          ],
         ],
       ),
     );
