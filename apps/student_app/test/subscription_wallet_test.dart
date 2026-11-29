@@ -54,7 +54,7 @@ void main() {
       );
       expect(summary.balance, 1000);
 
-      // 3-5. Activate Breakfast subscription -> Day 1 order generated & ₹50 deducted once
+      // 3-5. Activate Breakfast subscription -> Day 1 order confirmed, ₹0 deducted until delivered
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final sub = await subRepo.activateSubscription(
@@ -65,20 +65,38 @@ void main() {
       expect(sub.status, SubscriptionStatus.active);
 
       summary = await walletRepo.fetchWalletSummary(userId: userId);
+      expect(summary.balance, 1000);
+
+      // Mark Day 1 delivered -> ₹50 deducted once -> ₹950
+      var orders = await orderRepo.fetchOrders(userId: userId);
+      final day1Order = orders.firstWhere(
+        (o) =>
+            o.orderDate.year == today.year &&
+            o.orderDate.month == today.month &&
+            o.orderDate.day == today.day,
+      );
+      await orderRepo.markOrderDelivered(orderId: day1Order.id);
+      summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 950);
 
-      // Simulate Day 2 automatic generation -> ₹900
+      // Simulate Day 2 automatic generation + delivery -> ₹900
       final day2 = today.add(const Duration(days: 1));
       await orderRepo.runDailyOrderGeneration(userId: userId, targetDate: day2);
+      orders = await orderRepo.fetchOrders(userId: userId);
+      final day2Order = orders.firstWhere(
+        (o) =>
+            o.orderDate.year == day2.year &&
+            o.orderDate.month == day2.month &&
+            o.orderDate.day == day2.day,
+      );
+      await orderRepo.markOrderDelivered(orderId: day2Order.id);
       summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 900);
 
       // 6-7. Cancel Day 3 (day+2) breakfast before cutoff -> ₹0 deduction & sub remains active
       final day3 = today.add(const Duration(days: 2));
-      // Pre-schedule Day 3 by running generation or cancelling scheduled Day 3 order:
-      // Test cancelling Day 3 before confirmation (scheduled) or after confirmation (refund)
       await orderRepo.runDailyOrderGeneration(userId: userId, targetDate: day3);
-      var orders = await orderRepo.fetchOrders(userId: userId);
+      orders = await orderRepo.fetchOrders(userId: userId);
       final day3Order = orders.firstWhere(
         (o) =>
             o.orderDate.year == day3.year &&
@@ -94,9 +112,17 @@ void main() {
       summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 900); // Net ₹0 deduction for Day 3!
 
-      // Subscription is still active on Day 4 -> ₹850
+      // Subscription is still active on Day 4; delivered -> ₹850
       final day4 = today.add(const Duration(days: 3));
       await orderRepo.runDailyOrderGeneration(userId: userId, targetDate: day4);
+      orders = await orderRepo.fetchOrders(userId: userId);
+      final day4Order = orders.firstWhere(
+        (o) =>
+            o.orderDate.year == day4.year &&
+            o.orderDate.month == day4.month &&
+            o.orderDate.day == day4.day,
+      );
+      await orderRepo.markOrderDelivered(orderId: day4Order.id);
       summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 850);
     });
@@ -106,6 +132,7 @@ void main() {
       final engine = LocalCommerceEngine();
       final walletRepo = LocalWalletRepository(engine);
       final subRepo = LocalSubscriptionRepository(engine);
+      final orderRepo = LocalOrderRepository(engine);
       const userId = 'student-multi';
 
       final pay = await walletRepo.createRechargeOrder(
@@ -153,8 +180,21 @@ void main() {
         startDate: today,
       );
 
-      // Daily deduction: 40 + 70 + 60 = 170 -> Remaining: 350 - 170 = 180
-      final summary = await walletRepo.fetchWalletSummary(userId: userId);
+      // Confirmed only: balance still ₹350 until meals are marked delivered
+      var summary = await walletRepo.fetchWalletSummary(userId: userId);
+      expect(summary.balance, 350);
+
+      // Mark all 3 today's meals delivered -> 40 + 70 + 60 = 170 -> Remaining: 180
+      final todayOrders = (await orderRepo.fetchOrders(userId: userId)).where(
+        (o) =>
+            o.orderDate.year == today.year &&
+            o.orderDate.month == today.month &&
+            o.orderDate.day == today.day,
+      );
+      for (final o in todayOrders) {
+        await orderRepo.markOrderDelivered(orderId: o.id);
+      }
+      summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 180);
 
       // Pause lunch independently; breakfast & dinner remain active
@@ -230,6 +270,15 @@ void main() {
         userId: userId,
         targetDate: tomorrow,
       );
+      orders = await orderRepo.fetchOrders(userId: userId);
+      final tomorrowOrder = orders.firstWhere(
+        (o) =>
+            o.orderDate.year == tomorrow.year &&
+            o.orderDate.month == tomorrow.month &&
+            o.orderDate.day == tomorrow.day,
+      );
+      expect(tomorrowOrder.status, MealOrderStatus.confirmed);
+      await orderRepo.markOrderDelivered(orderId: tomorrowOrder.id);
       final summary2 = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary2.balance, 105);
     });
@@ -298,6 +347,12 @@ void main() {
               o.orderDate.day == today.day)
           .toList();
       expect(ordersToday.length, 1);
+      summary = await walletRepo.fetchWalletSummary(userId: userId);
+      expect(summary.balance, 500);
+
+      // Marking delivered twice deducts ₹50 only once
+      await orderRepo.markOrderDelivered(orderId: ordersToday.first.id);
+      await orderRepo.markOrderDelivered(orderId: ordersToday.first.id);
       summary = await walletRepo.fetchWalletSummary(userId: userId);
       expect(summary.balance, 450);
     });

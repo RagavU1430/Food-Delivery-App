@@ -478,19 +478,6 @@ class LocalCommerceEngine {
           confirmedAt: DateTime.now(),
           failureReason: null,
         );
-        _transactions.insert(
-          0,
-          WalletTransaction(
-            id: _nextId('tx'),
-            userId: userId,
-            amount: -order.total,
-            type: WalletTransactionType.debit,
-            orderId: order.id,
-            note: '${sub.mealType.displayName} subscription (${order.itemName})',
-            createdAt: DateTime.now(),
-          ),
-        );
-        final newBalance = _balanceFor(userId);
         _notifications.insert(
           0,
           AppNotificationItem(
@@ -499,32 +486,10 @@ class LocalCommerceEngine {
             type: AppNotificationType.dailyDeduction,
             title: '${sub.mealType.displayName} Confirmed',
             body:
-                '₹${order.total} deducted for ${order.itemName}. Balance: ₹$newBalance.',
+                '${order.itemName} confirmed. ₹${order.total} will be deducted when delivered.',
             createdAt: DateTime.now(),
           ),
         );
-
-        final dailyBurn = _subscriptions
-            .where(
-              (s) =>
-                  s.userId == userId &&
-                  s.status == SubscriptionStatus.active,
-            )
-            .fold<int>(0, (sum, s) => sum + s.dailyPrice);
-        if (dailyBurn > 0 && newBalance < dailyBurn) {
-          _notifications.insert(
-            0,
-            AppNotificationItem(
-              id: _nextId('notif'),
-              userId: userId,
-              type: AppNotificationType.lowBalance,
-              title: 'Low Wallet Balance',
-              body:
-                  'Balance ₹$newBalance is below your daily meal total (₹$dailyBurn). Please recharge.',
-              createdAt: DateTime.now(),
-            ),
-          );
-        }
         processed++;
       } else if (order.status != MealOrderStatus.failed) {
         _orders[orderIdx] = order.copyWith(
@@ -555,6 +520,89 @@ class LocalCommerceEngine {
     final list = _orders.where((o) => o.userId == userId).toList()
       ..sort((a, b) => b.orderDate.compareTo(a.orderDate));
     return list;
+  }
+
+  /// Marks an order as delivered (by Admin or Delivery Boy) and deducts wallet once.
+  Future<MealOrder> markOrderDelivered({required String orderId}) async {
+    await _ensureHydrated();
+    final idx = _orders.indexWhere((o) => o.id == orderId);
+    if (idx < 0) throw Exception('Order not found');
+    final order = _orders[idx];
+    if (order.status == MealOrderStatus.cancelled) {
+      throw Exception('Cancelled orders cannot be marked delivered');
+    }
+
+    final alreadyDebited = _transactions.any(
+      (t) => t.type == WalletTransactionType.debit && t.orderId == order.id,
+    );
+
+    if (!alreadyDebited) {
+      final balance = _balanceFor(order.userId);
+      if (balance < order.total) {
+        throw Exception(
+          'Insufficient wallet balance (₹$balance) to mark ₹${order.total} order as delivered',
+        );
+      }
+
+      _transactions.insert(
+        0,
+        WalletTransaction(
+          id: _nextId('tx'),
+          userId: order.userId,
+          amount: -order.total,
+          type: WalletTransactionType.debit,
+          orderId: order.id,
+          note: '${order.mealType.displayName} delivered (${order.itemName})',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final newBalance = _balanceFor(order.userId);
+      _notifications.insert(
+        0,
+        AppNotificationItem(
+          id: _nextId('notif'),
+          userId: order.userId,
+          type: AppNotificationType.dailyDeduction,
+          title: '${order.mealType.displayName} Delivered',
+          body:
+              '₹${order.total} deducted for ${order.itemName}. Balance: ₹$newBalance.',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final dailyBurn = _subscriptions
+          .where(
+            (s) =>
+                s.userId == order.userId &&
+                s.status == SubscriptionStatus.active,
+          )
+          .fold<int>(0, (sum, s) => sum + s.dailyPrice);
+      if (dailyBurn > 0 && newBalance < dailyBurn) {
+        _notifications.insert(
+          0,
+          AppNotificationItem(
+            id: _nextId('notif'),
+            userId: order.userId,
+            type: AppNotificationType.lowBalance,
+            title: 'Low Wallet Balance',
+            body:
+                'Balance ₹$newBalance is below your daily meal total (₹$dailyBurn). Please recharge.',
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+    }
+
+    final delivered = order.copyWith(
+      status: MealOrderStatus.delivered,
+      confirmedAt: order.confirmedAt ?? DateTime.now(),
+      deliveredAt: DateTime.now(),
+      failureReason: null,
+    );
+    _orders[idx] = delivered;
+    await _persist();
+    return delivered;
   }
 
   Future<MealOrder> cancelOrder({
@@ -902,4 +950,7 @@ class LocalOrderRepository implements OrderRepository {
         reason: reason,
         nowOverride: nowOverride,
       );
+
+  Future<MealOrder> markOrderDelivered({required String orderId}) =>
+      _engine.markOrderDelivered(orderId: orderId);
 }
