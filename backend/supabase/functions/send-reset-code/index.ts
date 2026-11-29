@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
     }
 
     const gmailUser = Deno.env.get('GMAIL_USER') || 'ragavkrr14@gmail.com';
-    const gmailAppPassword = Deno.env.get('GMAIL_APP_PASSWORD');
+    const gmailAppPassword = (Deno.env.get('GMAIL_APP_PASSWORD') ?? '').replace(/\s+/g, '');
 
     if (!gmailAppPassword) {
       return new Response(
