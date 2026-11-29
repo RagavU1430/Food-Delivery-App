@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
@@ -20,8 +22,16 @@ import 'meal_detail_screen.dart';
 /// - Compact Breakfast / Lunch / Dinner category selector
 /// - Subscription CTA + Stitch "Skip Tomorrow's Food" cancellation banner
 /// - Airy Stitch dish tiles for today's kitchen menu (no horizontal swipe clutter)
-class MenuScreen extends ConsumerWidget {
+class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
+
+  @override
+  ConsumerState<MenuScreen> createState() => _MenuScreenState();
+}
+
+class _MenuScreenState extends ConsumerState<MenuScreen> {
+  int _lastTabIndex = 0;
+  bool _turnForward = true;
 
   String _greetingForTime() {
     final hour = DateTime.now().hour;
@@ -39,9 +49,13 @@ class MenuScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final selectedTab = ref.watch(selectedMealTabProvider);
+    if (selectedTab.index != _lastTabIndex) {
+      _turnForward = selectedTab.index > _lastTabIndex;
+      _lastTabIndex = selectedTab.index;
+    }
     final menuAsync = ref.watch(filteredMenuItemsProvider);
     final commerce = ref.watch(commerceControllerProvider);
 
@@ -134,7 +148,38 @@ class MenuScreen extends ConsumerWidget {
                     (s) => s.status == SubscriptionStatus.active,
                   );
 
-                  return ListView(
+                  return AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final isIncoming = child.key == ValueKey(selectedTab);
+                      return AnimatedBuilder(
+                        animation: animation,
+                        child: child,
+                        builder: (_, builtChild) {
+                          // Book-opening 3D page turn around the spine
+                          final progress = animation.value;
+                          final rawAngle = isIncoming
+                              ? (1.0 - progress) * (math.pi / 2.4)
+                              : (1.0 - progress) * -(math.pi / 2.4);
+                          final angle = _turnForward ? rawAngle : -rawAngle;
+                          return Transform(
+                            alignment: _turnForward
+                                ? Alignment.centerLeft
+                                : Alignment.centerRight,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0012)
+                              ..rotateY(angle),
+                            child: Opacity(
+                              opacity: progress.clamp(0.0, 1.0),
+                              child: builtChild,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    child: ListView(
                     key: ValueKey(selectedTab),
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.screenPadding,
@@ -258,6 +303,7 @@ class MenuScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                     ],
+                  ),
                   );
                 },
               ),
@@ -758,12 +804,17 @@ class _StitchMenuTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${item.calories}',
-                      style: AppTheme.body.copyWith(
-                        fontWeight: FontWeight.w700,
+                      '₹${item.price}',
+                      style: AppTheme.cardTitle.copyWith(
+                        color: AppColors.primaryDark,
+                        fontSize: 15,
                       ),
                     ),
-                    Text('kcal', style: AppTheme.labelSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${item.calories} kcal',
+                      style: AppTheme.labelSmall,
+                    ),
                   ],
                 ),
               ],
@@ -1476,13 +1527,27 @@ class _FixedMealSubscribeSheetBodyState
                   label: const Text('Start Today'),
                   selected: !_startTomorrow,
                   onSelected: (_) => setState(() => _startTomorrow = false),
-                  selectedColor: AppColors.primaryTint,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.cardSurface,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 ChoiceChip(
                   label: const Text('Start Tomorrow'),
                   selected: _startTomorrow,
                   onSelected: (_) => setState(() => _startTomorrow = true),
-                  selectedColor: AppColors.primaryTint,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.cardSurface,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -1494,19 +1559,40 @@ class _FixedMealSubscribeSheetBodyState
                   label: const Text('Ongoing'),
                   selected: _durationDays == null,
                   onSelected: (_) => setState(() => _durationDays = null),
-                  selectedColor: AppColors.primaryTint,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.cardSurface,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 ChoiceChip(
                   label: const Text('7 Days'),
                   selected: _durationDays == 7,
                   onSelected: (_) => setState(() => _durationDays = 7),
-                  selectedColor: AppColors.primaryTint,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.cardSurface,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 ChoiceChip(
                   label: const Text('30 Days'),
                   selected: _durationDays == 30,
                   onSelected: (_) => setState(() => _durationDays = 30),
-                  selectedColor: AppColors.primaryTint,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.cardSurface,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
