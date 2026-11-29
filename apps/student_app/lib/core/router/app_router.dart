@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,33 +20,61 @@ class AppRoutes {
   static const admin = '/admin';
 }
 
+CustomTransitionPage<void> _smoothPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 260),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    child: child,
+    transitionsBuilder: (_, animation, __, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.03, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoutes.splash,
     routes: [
       GoRoute(
         path: AppRoutes.splash,
-        builder: (_, __) => const SplashScreen(),
+        pageBuilder: (_, state) => _smoothPage(state, const SplashScreen()),
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (_, __) => const LoginScreen(),
+        pageBuilder: (_, state) => _smoothPage(state, const LoginScreen()),
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        builder: (_, __) => const ForgotPasswordScreen(),
+        pageBuilder: (_, state) =>
+            _smoothPage(state, const ForgotPasswordScreen()),
       ),
       GoRoute(
         path: AppRoutes.register,
-        builder: (_, __) => const RegistrationScreen(),
+        pageBuilder: (_, state) =>
+            _smoothPage(state, const RegistrationScreen()),
       ),
       GoRoute(
         path: AppRoutes.menu,
-        builder: (_, __) => const MainShellScreen(),
+        pageBuilder: (_, state) => _smoothPage(state, const MainShellScreen()),
       ),
       GoRoute(
         path: AppRoutes.admin,
-        builder: (_, __) => const AdminScreen(showBackButton: true),
+        pageBuilder: (_, state) =>
+            _smoothPage(state, const AdminScreen(showBackButton: true)),
       ),
     ],
   );

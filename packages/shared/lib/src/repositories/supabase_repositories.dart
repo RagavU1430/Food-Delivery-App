@@ -172,29 +172,44 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<bool> phoneExists({required String phoneE164}) async {
-    final res = await _client.rpc(
-      'mobile_phone_exists',
-      params: {'p_phone': phoneE164},
+  Future<void> requestPasswordResetCode({
+    required String phoneE164,
+    required String email,
+  }) async {
+    final res = await _client.functions.invoke(
+      'send-reset-code',
+      body: {
+        'phone': phoneE164,
+        'email': email.trim().toLowerCase(),
+      },
     );
-    // RPC returns a single boolean
-    if (res is bool) return res;
-    if (res is List && res.isNotEmpty) return res.first as bool? ?? false;
-    return false;
+    if (res.status >= 400) {
+      final data = res.data;
+      final msg = data is Map && data['error'] != null
+          ? data['error'].toString()
+          : 'Could not send verification code';
+      throw Exception(msg);
+    }
   }
 
   @override
-  Future<void> changePassword({
+  Future<void> verifyCodeAndChangePassword({
     required String phoneE164,
+    required String code,
     required String newPassword,
   }) async {
+    final codeHash = AuthSecurity.sha256Hex(code.trim());
     final digest = AuthSecurity.hashLoginCredentials(
       phoneE164: phoneE164,
       password: newPassword,
     );
     await _client.rpc(
-      'mobile_change_password',
-      params: {'p_phone': phoneE164, 'p_new_password': digest},
+      'mobile_verify_reset_code_and_change_password',
+      params: {
+        'p_phone': phoneE164,
+        'p_code_hash': codeHash,
+        'p_new_password': digest,
+      },
     );
   }
 }

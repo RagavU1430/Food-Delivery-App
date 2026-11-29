@@ -674,7 +674,7 @@ void main() {
     expect(find.text('Custom Amount (₹)'), findsOneWidget);
   });
 
-  testWidgets('ForgotPasswordScreen verifies phone and updates password',
+  testWidgets('ForgotPasswordScreen sends email OTP and resets only when code matches',
       (tester) async {
     final mockAuth = MockAuthRepository();
     await tester.pumpWidget(
@@ -693,21 +693,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Forgot Password'), findsOneWidget);
-    expect(find.text('Reset your password'), findsOneWidget);
+    expect(find.text('Reset via Email Code'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField).first, '9876543210');
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
+    final step0Fields = find.byType(TextFormField);
+    await tester.enterText(step0Fields.at(0), '9876543210');
+    await tester.enterText(step0Fields.at(1), 'student@gmail.com');
+    await tester.ensureVisible(find.text('Send Verification Code'));
+    await tester.tap(find.text('Send Verification Code'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Create new password'), findsOneWidget);
-    expect(find.text('+919876543210'), findsOneWidget);
+    expect(find.text('Enter 6-digit email code'), findsOneWidget);
+    expect(find.text('student@gmail.com'), findsOneWidget);
 
-    final pwFields = find.byType(TextFormField);
-    await tester.enterText(pwFields.at(0), 'newpass123');
-    await tester.enterText(pwFields.at(1), 'newpass123');
-    await tester.ensureVisible(find.text('Save New Password'));
-    await tester.tap(find.text('Save New Password'));
+    // Wrong code must NOT reset password
+    final step1Fields = find.byType(TextFormField);
+    await tester.enterText(step1Fields.at(0), '999999');
+    await tester.enterText(step1Fields.at(1), 'newpass123');
+    await tester.enterText(step1Fields.at(2), 'newpass123');
+    await tester.ensureVisible(find.text('Verify Code & Reset Password'));
+    await tester.tap(find.text('Verify Code & Reset Password'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Invalid verification code'), findsOneWidget);
+    expect(find.text('Password updated!'), findsNothing);
+
+    // Matching code resets password
+    await tester.enterText(step1Fields.at(0), MockAuthRepository.demoOtp);
+    await tester.ensureVisible(find.text('Verify Code & Reset Password'));
+    await tester.tap(find.text('Verify Code & Reset Password'));
     await tester.pumpAndSettle();
 
     expect(find.text('Password updated!'), findsOneWidget);

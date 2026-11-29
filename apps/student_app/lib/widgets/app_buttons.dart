@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import 'app_animations.dart';
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
@@ -21,10 +22,12 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !isLoading;
 
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton(
+    return PressScale(
+      enabled: enabled,
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: ElevatedButton(
         onPressed: enabled ? onPressed : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
@@ -57,6 +60,7 @@ class PrimaryButton extends StatelessWidget {
                   Text(label),
                 ],
               ),
+        ),
       ),
     );
   }

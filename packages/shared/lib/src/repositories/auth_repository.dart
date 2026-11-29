@@ -97,12 +97,16 @@ abstract class AuthRepository {
 
   Future<void> signOut();
 
-  /// Returns true if the phone number has a registered account.
-  Future<bool> phoneExists({required String phoneE164});
-
-  /// Changes the password for the given phone number (hashed with SHA-256 before storing).
-  Future<void> changePassword({
+  /// Sends a 6-digit verification code to the user's email from ragavkrr14@gmail.com.
+  Future<void> requestPasswordResetCode({
     required String phoneE164,
+    required String email,
+  });
+
+  /// Verifies the 6-digit email code (SHA-256) and updates the password only if it matches.
+  Future<void> verifyCodeAndChangePassword({
+    required String phoneE164,
+    required String code,
     required String newPassword,
   });
 }

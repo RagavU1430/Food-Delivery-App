@@ -7,6 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_animations.dart';
 import '../../../widgets/app_buttons.dart';
 import '../../../widgets/app_text_field.dart';
 import '../../../widgets/brand_widgets.dart';
@@ -66,23 +67,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.md),
-              const Center(
-                child: PgFoodLogo(size: 68, showSubtitle: true),
+              const FadeSlideIn(
+                child: Center(
+                  child: PgFoodLogo(size: 68, showSubtitle: true),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
-              Form(
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 90),
+                child: Form(
                 key: _formKey,
                 child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: AppColors.cardSurface,
-                    borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: AppColors.border),
                     boxShadow: const [
                       BoxShadow(
                         color: AppColors.cardShadow,
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
                       ),
                     ],
                   ),
@@ -211,6 +216,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ],
                   ),
                 ),
+              ),
               ),
               if (authState.errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.sm),

@@ -26,6 +26,7 @@ class MockAuthRepository implements AuthRepository {
   UserProfile? _profile;
   final List<DeliveryAddress> _addresses = [];
   final Map<String, String> _passwordDigests = {};
+  final Map<String, String> _resetCodeHashes = {};
 
   @override
   Future<AuthSessionState> restoreSession() async {
@@ -212,21 +213,33 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<bool> phoneExists({required String phoneE164}) async {
+  Future<void> requestPasswordResetCode({
+    required String phoneE164,
+    required String email,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    if (phoneE164 == '+910000000000') return false;
-    return phoneE164.trim().length >= 10;
+    if (phoneE164 == '+910000000000') {
+      throw Exception('Mobile number is not registered');
+    }
+    _resetCodeHashes[phoneE164] = AuthSecurity.sha256Hex(demoOtp);
   }
 
   @override
-  Future<void> changePassword({
+  Future<void> verifyCodeAndChangePassword({
     required String phoneE164,
+    required String code,
     required String newPassword,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
+    final expectedHash = _resetCodeHashes[phoneE164];
+    final providedHash = AuthSecurity.sha256Hex(code.trim());
+    if (expectedHash == null || expectedHash != providedHash) {
+      throw Exception('Invalid verification code');
+    }
     if (newPassword.trim().length < 6) {
       throw Exception('Password must be at least 6 characters');
     }
+    _resetCodeHashes.remove(phoneE164);
     _passwordDigests[phoneE164] = AuthSecurity.hashLoginCredentials(
       phoneE164: phoneE164,
       password: newPassword,

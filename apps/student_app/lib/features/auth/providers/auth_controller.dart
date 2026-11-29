@@ -146,29 +146,36 @@ class AuthController extends StateNotifier<AuthUiState> {
     state = const AuthUiState(isInitializing: false);
   }
 
-  /// Returns true if the phone number exists in the system (used by forgot-password flow).
-  Future<bool> verifyPhoneExists({required String phoneE164}) async {
+  /// Sends a 6-digit password reset code to [email] via Supabase Edge Function.
+  Future<bool> requestPasswordResetCode({
+    required String phoneE164,
+    required String email,
+  }) async {
     state = state.copyWith(isBusy: true, clearError: true);
     try {
-      final exists = await _repository.phoneExists(phoneE164: phoneE164);
+      await _repository.requestPasswordResetCode(
+        phoneE164: phoneE164,
+        email: email,
+      );
       state = state.copyWith(isBusy: false);
-      return exists;
+      return true;
     } catch (e) {
       state = state.copyWith(isBusy: false, errorMessage: _cleanError(e));
       return false;
     }
   }
 
-  /// Changes the password for an already-verified phone number.
-  /// Returns true on success.
-  Future<bool> changePassword({
+  /// Verifies the 6-digit email code and updates password only if it matches.
+  Future<bool> verifyCodeAndChangePassword({
     required String phoneE164,
+    required String code,
     required String newPassword,
   }) async {
     state = state.copyWith(isBusy: true, clearError: true);
     try {
-      await _repository.changePassword(
+      await _repository.verifyCodeAndChangePassword(
         phoneE164: phoneE164,
+        code: code,
         newPassword: newPassword,
       );
       state = state.copyWith(isBusy: false);
@@ -176,7 +183,7 @@ class AuthController extends StateNotifier<AuthUiState> {
     } catch (e) {
       state = state.copyWith(
         isBusy: false,
-        errorMessage: 'Could not update password. Please try again.',
+        errorMessage: _cleanError(e),
       );
       return false;
     }
