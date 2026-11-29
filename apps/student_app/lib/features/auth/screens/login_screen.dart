@@ -47,7 +47,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
     if (!mounted || session == null) return;
 
-    if (session.needsRegistration) {
+    if (session.isStaff) {
+      context.go(AppRoutes.delivery);
+    } else if (session.needsRegistration) {
       context.go(AppRoutes.register);
     } else {
       context.go(AppRoutes.menu);

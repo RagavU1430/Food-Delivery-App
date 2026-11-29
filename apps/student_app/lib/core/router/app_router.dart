@@ -7,6 +7,7 @@ import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/registration_screen.dart';
 import '../../features/auth/screens/splash_screen.dart';
+import '../../features/delivery/screens/delivery_screen.dart';
 import '../../features/navigation/main_shell_screen.dart';
 
 class AppRoutes {
@@ -18,6 +19,7 @@ class AppRoutes {
   static const register = '/register';
   static const menu = '/menu';
   static const admin = '/admin';
+  static const delivery = '/delivery';
 }
 
 CustomTransitionPage<void> _smoothPage(GoRouterState state, Widget child) {
@@ -75,6 +77,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.admin,
         pageBuilder: (_, state) =>
             _smoothPage(state, const AdminScreen(showBackButton: true)),
+      ),
+      GoRoute(
+        path: AppRoutes.delivery,
+        pageBuilder: (_, state) => _smoothPage(state, const DeliveryScreen()),
       ),
     ],
   );

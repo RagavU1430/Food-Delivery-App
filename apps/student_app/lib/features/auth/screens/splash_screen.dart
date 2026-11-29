@@ -40,6 +40,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
     if (!authState.session.isAuthenticated) {
       context.go(AppRoutes.login);
+    } else if (authState.session.isStaff) {
+      context.go(AppRoutes.delivery);
     } else if (authState.session.needsRegistration) {
       context.go(AppRoutes.register);
     } else {

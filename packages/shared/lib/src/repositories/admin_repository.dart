@@ -6,6 +6,8 @@ import '../models/user_profile.dart';
 abstract class AdminRepository {
   Future<AdminDashboardSnapshot> fetchDashboard();
 
+  Future<List<AdminOrderView>> fetchDeliveryOrders();
+
   Future<MenuItem> saveMenuItem({
     String? id,
     required String name,

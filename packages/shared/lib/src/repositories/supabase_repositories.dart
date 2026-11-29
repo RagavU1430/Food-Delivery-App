@@ -566,6 +566,18 @@ class SupabaseAdminRepository implements AdminRepository {
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
+  Future<List<AdminOrderView>> fetchDeliveryOrders() async {
+    final token = await _requireToken();
+    final res = await _client.rpc(
+      'app_delivery_orders',
+      params: {'p_token': token},
+    );
+    return (res as List<dynamic>? ?? const [])
+        .map((e) => AdminOrderView.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  @override
   Future<AdminDashboardSnapshot> fetchDashboard() async {
     final token = await _requireToken();
     final res = await _client.rpc(

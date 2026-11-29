@@ -98,7 +98,15 @@ class MockAuthRepository implements AuthRepository {
     _passwordDigests[phoneE164] = digest;
     _activePhone = phoneE164;
 
-    if (phoneE164.endsWith('99999') && _profile == null) {
+    if (phoneE164 == '+91123456789' && password == 'delivery') {
+      _profile = UserProfile(
+        id: 'delivery-staff-001',
+        name: 'Delivery Partner',
+        phone: phoneE164,
+        email: '',
+        role: UserRole.staff,
+      );
+    } else if (phoneE164.endsWith('99999') && _profile == null) {
       _profile = UserProfile(
         id: 'demo-user-001',
         name: 'Aarav Sharma',

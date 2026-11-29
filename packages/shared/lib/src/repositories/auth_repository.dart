@@ -18,9 +18,12 @@ class AuthSessionState {
 
   bool get isAdmin => profile?.role == UserRole.admin;
 
+  bool get isStaff => profile?.role == UserRole.staff;
+
   bool get needsRegistration =>
       isAuthenticated &&
       !isAdmin &&
+      !isStaff &&
       (profile == null ||
           profile!.name.trim().isEmpty ||
           profile!.name.trim() == 'New Student' ||

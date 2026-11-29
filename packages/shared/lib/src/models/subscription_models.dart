@@ -127,6 +127,7 @@ class MealSubscription {
 enum MealOrderStatus {
   scheduled('Scheduled'),
   confirmed('Confirmed'),
+  dispatched('Dispatched'),
   delivered('Delivered'),
   cancelled('Cancelled'),
   failed('Failed');
@@ -161,6 +162,7 @@ class MealOrder {
     this.cancelReason,
     this.failureReason,
     this.confirmedAt,
+    this.dispatchedAt,
     this.cancelledAt,
     this.deliveredAt,
   });
@@ -181,6 +183,7 @@ class MealOrder {
   final String? cancelReason;
   final String? failureReason;
   final DateTime? confirmedAt;
+  final DateTime? dispatchedAt;
   final DateTime? cancelledAt;
   final DateTime? deliveredAt;
   final DateTime createdAt;
@@ -200,6 +203,7 @@ class MealOrder {
     String? cancelReason,
     String? failureReason,
     DateTime? confirmedAt,
+    DateTime? dispatchedAt,
     DateTime? cancelledAt,
     DateTime? deliveredAt,
   }) {
@@ -220,6 +224,7 @@ class MealOrder {
       cancelReason: cancelReason ?? this.cancelReason,
       failureReason: failureReason ?? this.failureReason,
       confirmedAt: confirmedAt ?? this.confirmedAt,
+      dispatchedAt: dispatchedAt ?? this.dispatchedAt,
       cancelledAt: cancelledAt ?? this.cancelledAt,
       deliveredAt: deliveredAt ?? this.deliveredAt,
       createdAt: createdAt,
@@ -248,6 +253,9 @@ class MealOrder {
       failureReason: json['failure_reason'] as String?,
       confirmedAt: json['confirmed_at'] != null
           ? DateTime.tryParse(json['confirmed_at'] as String)
+          : null,
+      dispatchedAt: json['dispatched_at'] != null
+          ? DateTime.tryParse(json['dispatched_at'] as String)
           : null,
       cancelledAt: json['cancelled_at'] != null
           ? DateTime.tryParse(json['cancelled_at'] as String)

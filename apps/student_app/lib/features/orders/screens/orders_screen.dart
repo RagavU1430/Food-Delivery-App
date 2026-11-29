@@ -531,6 +531,7 @@ class _MealOrderCard extends StatelessWidget {
     final (chipLabel, chipColor) = switch (order.status) {
       MealOrderStatus.scheduled => ('Scheduled', AppColors.primaryDark),
       MealOrderStatus.confirmed => ('Confirmed', AppColors.success),
+      MealOrderStatus.dispatched => ('Dispatched', AppColors.warning),
       MealOrderStatus.delivered => ('Delivered', AppColors.success),
       MealOrderStatus.cancelled => ('Cancelled', AppColors.error),
       MealOrderStatus.failed => ('Failed', AppColors.error),

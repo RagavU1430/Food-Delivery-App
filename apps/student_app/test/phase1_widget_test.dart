@@ -10,6 +10,7 @@ import 'package:pg_food_student/core/theme/app_theme.dart';
 import 'package:pg_food_student/features/auth/providers/auth_controller.dart';
 import 'package:pg_food_student/features/auth/screens/forgot_password_screen.dart';
 import 'package:pg_food_student/features/auth/screens/login_screen.dart';
+import 'package:pg_food_student/features/delivery/screens/delivery_screen.dart';
 import 'package:pg_food_student/features/menu/screens/menu_screen.dart';
 import 'package:pg_food_student/features/navigation/main_shell_screen.dart';
 import 'package:pg_food_student/features/wallet/providers/commerce_controller.dart';
@@ -61,6 +62,32 @@ class _TestAdminRepository implements AdminRepository {
       createdAt: DateTime(2026, 1, 2),
     ),
   ];
+
+  final List<AdminOrderView> _deliveryOrders = [
+    AdminOrderView(
+      order: MealOrder(
+        id: 'ord-del-1',
+        userId: 'student-1',
+        menuItemId: 'm1',
+        itemName: 'Podi Idli',
+        isVeg: true,
+        mealType: MealType.breakfast,
+        unitPrice: 45,
+        total: 45,
+        orderDate: DateTime.now(),
+        status: MealOrderStatus.confirmed,
+        confirmedAt: DateTime.now(),
+        createdAt: DateTime.now(),
+      ),
+      userName: 'Ragav M',
+      userPhone: '+919876543210',
+      addressSummary: 'Sri Sai PG, Room 304',
+    ),
+  ];
+
+  @override
+  Future<List<AdminOrderView>> fetchDeliveryOrders() async =>
+      List.of(_deliveryOrders);
 
   @override
   Future<AdminDashboardSnapshot> fetchDashboard() async {
@@ -171,7 +198,27 @@ class _TestAdminRepository implements AdminRepository {
   Future<void> updateOrderStatus({
     required String orderId,
     required MealOrderStatus status,
-  }) async {}
+  }) async {
+    final idx = _deliveryOrders.indexWhere((o) => o.order.id == orderId);
+    if (idx >= 0) {
+      final view = _deliveryOrders[idx];
+      final now = DateTime.now();
+      _deliveryOrders[idx] = AdminOrderView(
+        order: view.order.copyWith(
+          status: status,
+          dispatchedAt: status == MealOrderStatus.dispatched
+              ? now
+              : view.order.dispatchedAt,
+          deliveredAt: status == MealOrderStatus.delivered
+              ? now
+              : view.order.deliveredAt,
+        ),
+        userName: view.userName,
+        userPhone: view.userPhone,
+        addressSummary: view.addressSummary,
+      );
+    }
+  }
 
   @override
   Future<void> updateSettings({
@@ -742,5 +789,46 @@ void main() {
         throwsException,
       );
     });
+  });
+
+  testWidgets(
+      'Delivery Partner (123456789 / delivery) logs in & dispatches/delivers orders',
+      (tester) async {
+    final mockAuth = MockAuthRepository();
+    await tester.runAsync(() async {
+      final session = await mockAuth.signInWithPhonePassword(
+        phoneE164: '+91123456789',
+        password: 'delivery',
+      );
+      expect(session.isStaff, isTrue);
+      expect(session.needsRegistration, isFalse);
+    });
+    expect(AuthValidators.validatePhone('123456789'), isNull);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const DeliveryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delivery Partner'), findsOneWidget);
+    expect(find.text('Podi Idli • Breakfast'), findsOneWidget);
+    expect(find.text('Order Dispatched'), findsOneWidget);
+    expect(find.text('Delivered'), findsWidgets);
+
+    await tester.tap(find.text('Order Dispatched'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dispatched '), findsWidgets);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Delivered'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm Delivery'), findsOneWidget);
+    await tester.tap(find.text('Yes, Delivered'));
+    await tester.pumpAndSettle();
   });
 }
