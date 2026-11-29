@@ -19,6 +19,14 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
+    final commerceLoading =
+        ref.watch(commerceControllerProvider.select((s) => s.isLoading));
+    final rawSupportPhone = ref.watch(
+      commerceControllerProvider.select((s) => s.settings.supportPhone),
+    );
+    final supportPhone = rawSupportPhone.trim().isNotEmpty
+        ? rawSupportPhone.trim()
+        : AppConstants.supportPhone;
     final session = authState.session;
     final profile = session.profile;
 
@@ -28,7 +36,7 @@ class ProfileScreen extends ConsumerWidget {
         children: [
           StitchTopBar(
             title: 'Profile',
-            isRefreshing: authState.isInitializing,
+            isRefreshing: authState.isInitializing || commerceLoading,
             onBack: () => popShellTab(ref),
             onRefresh: () async {
               await Future.wait([
@@ -324,7 +332,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   title: Text('Mess Support', style: AppTheme.body),
                   subtitle: Text(
-                    AppConstants.supportPhone,
+                    supportPhone,
                     style: AppTheme.caption,
                   ),
                 ),

@@ -7,6 +7,7 @@ import 'package:pg_food_shared/pg_food_shared.dart';
 import 'package:pg_food_student/core/providers/app_providers.dart';
 import 'package:pg_food_student/core/router/app_router.dart';
 import 'package:pg_food_student/core/theme/app_theme.dart';
+import 'package:pg_food_student/features/admin/providers/admin_controller.dart';
 import 'package:pg_food_student/features/auth/providers/auth_controller.dart';
 import 'package:pg_food_student/features/auth/screens/forgot_password_screen.dart';
 import 'package:pg_food_student/features/auth/screens/login_screen.dart';
@@ -17,10 +18,14 @@ import 'package:pg_food_student/features/wallet/providers/commerce_controller.da
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestAdminRepository implements AdminRepository {
-  _TestAdminRepository({required List<MenuItem> initialMenu})
-      : _menu = List.of(initialMenu);
+  _TestAdminRepository({
+    required List<MenuItem> initialMenu,
+    required LocalCommerceEngine engine,
+  })  : _menu = List.of(initialMenu),
+        _engine = engine;
 
   final List<MenuItem> _menu;
+  final LocalCommerceEngine _engine;
   final List<AdminAllowlistEntry> _allowlist = [
     AdminAllowlistEntry(
       phone: '+919360376757',
@@ -95,6 +100,8 @@ class _TestAdminRepository implements AdminRepository {
       users: List.of(_users),
       allowlist: List.of(_allowlist),
       menuItems: List.of(_menu),
+      settings: _engine.settings,
+      supportPhone: _engine.settings.supportPhone,
     );
   }
 
@@ -226,7 +233,15 @@ class _TestAdminRepository implements AdminRepository {
     required int minTopUp,
     required int maxTopUp,
     required String supportPhone,
-  }) async {}
+  }) async {
+    _engine.updateSettings(
+      _engine.settings.copyWith(
+        cutoffHours: cutoffHours,
+        topUpLimits: TopUpLimits(min: minTopUp, max: maxTopUp),
+        supportPhone: supportPhone.trim(),
+      ),
+    );
+  }
 }
 
 List<Override> _testOverrides() {
@@ -246,6 +261,7 @@ List<Override> _testOverrides() {
     },
   );
   final adminRepo = _TestAdminRepository(
+    engine: engine,
     initialMenu: const [
       MenuItem(
         id: 'b-1',
@@ -537,7 +553,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
-    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.refresh_rounded), findsNothing);
     expect(find.byIcon(Icons.home_outlined), findsNothing);
     expect(find.text('Breakfast'), findsOneWidget);
     expect(find.text('Lunch'), findsOneWidget);
@@ -830,5 +846,51 @@ void main() {
     expect(find.text('Confirm Delivery'), findsOneWidget);
     await tester.tap(find.text('Yes, Delivered'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'Admin updates Mess Support phone and user ProfileScreen shows updated phone',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const MainShellScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MainShellScreen)),
+    );
+
+    // Update Mess Support phone via AdminController
+    await tester.runAsync(() async {
+      final ok = await container.read(adminControllerProvider.notifier).updateSettings(
+            cutoffHours: 2,
+            minTopUp: 50,
+            maxTopUp: 10000,
+            supportPhone: '+919876501234',
+          );
+      expect(ok, isTrue);
+    });
+    await tester.pumpAndSettle();
+
+    // Switch to Profile tab
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Mess Support'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).last,
+    );
+    expect(find.text('Mess Support'), findsOneWidget);
+    expect(find.text('+919876501234'), findsOneWidget);
   });
 }

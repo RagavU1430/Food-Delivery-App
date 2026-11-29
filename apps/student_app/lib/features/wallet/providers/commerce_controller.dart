@@ -176,6 +176,17 @@ class CommerceController extends StateNotifier<CommerceState> {
     }
   }
 
+  /// Lightweight background refresh for platform settings (e.g. Mess Support phone).
+  Future<void> refreshSettings() async {
+    try {
+      final settings = await _ref.read(orderRepositoryProvider).fetchSettings();
+      if (!mounted) return;
+      state = state.copyWith(settings: settings);
+    } catch (_) {
+      // Keep existing cached settings if background refresh fails
+    }
+  }
+
   Future<PaymentRecord?> rechargeWallet({
     required int amount,
     required PaymentMethod method,

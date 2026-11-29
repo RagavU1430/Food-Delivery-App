@@ -102,17 +102,9 @@ class MenuItemCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Text(
-                      '₹${item.price}',
-                      style: AppTheme.sectionHeading.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                     if (available)
                       SizedBox(
                         height: 34,

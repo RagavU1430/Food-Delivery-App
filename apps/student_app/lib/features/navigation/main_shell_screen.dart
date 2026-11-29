@@ -9,6 +9,7 @@ import '../auth/providers/auth_controller.dart';
 import '../menu/screens/menu_screen.dart';
 import '../orders/screens/orders_screen.dart';
 import '../profile/screens/profile_screen.dart';
+import '../wallet/providers/commerce_controller.dart';
 import '../wallet/screens/wallet_screen.dart';
 
 /// Bottom Navigation Shell (adds Admin tab automatically for admin accounts).
@@ -52,6 +53,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
     ref.listen<int>(mainShellTabIndexProvider, (_, nextIndex) {
       final destination = nextIndex >= pages.length ? 0 : nextIndex;
+      if (destination == 3) {
+        ref.read(commerceControllerProvider.notifier).refreshSettings();
+      }
       if (!_pageController.hasClients ||
           _pageController.page?.round() == destination) {
         return;

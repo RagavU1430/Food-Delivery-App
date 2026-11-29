@@ -71,10 +71,9 @@ class _ItemDetailBottomSheetBodyState
         ),
         content: Text(
           'Meal: ${item.name}\n'
-          'Daily price: ₹${item.price}/day\n'
           'Duration: ${_durationDays == null ? 'Ongoing until paused/cancelled' : '$_durationDays days'}\n'
           'Wallet balance: ₹$walletBalance\n\n'
-          '${walletBalance < item.price ? 'Note: Your wallet balance is below ₹${item.price}. Recharge your wallet so daily orders confirm automatically.' : '₹${item.price} will be deducted automatically for each confirmed meal.'}',
+          '${walletBalance < item.price ? 'Note: Your wallet balance is low. Recharge your wallet so daily orders confirm automatically.' : 'Confirmed meals will be deducted automatically from your wallet.'}',
           style: AppTheme.body,
         ),
         actions: [
@@ -114,7 +113,7 @@ class _ItemDetailBottomSheetBodyState
         SnackBar(
           content: Text(
             ok
-                ? '${item.mealType.displayName} subscription active (${item.name} · ₹${item.price}/day).'
+                ? '${item.mealType.displayName} subscription active (${item.name}).'
                 : (commerce.errorMessage ?? 'Could not activate subscription.'),
           ),
         ),
@@ -360,7 +359,7 @@ class _ItemDetailBottomSheetBodyState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Wallet balance is ₹${commerce.summary.balance}. Add money so daily ₹${item.price} orders confirm.',
+                        'Your wallet balance is low. Add money so future orders confirm automatically.',
                         style: AppTheme.caption.copyWith(
                           color: AppColors.textPrimary,
                         ),
@@ -393,7 +392,7 @@ class _ItemDetailBottomSheetBodyState
               PrimaryButton(
                 label: isAlreadyThisPlan
                     ? 'Update ${item.mealType.displayName} Subscription'
-                    : 'Subscribe ${item.mealType.displayName} • ₹${item.price}/day',
+                    : 'Subscribe ${item.mealType.displayName}',
                 icon: Icons.autorenew_rounded,
                 isLoading: commerce.isMutating,
                 onPressed: _confirmAndActivate,

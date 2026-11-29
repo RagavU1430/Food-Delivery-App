@@ -457,6 +457,7 @@ class SupabaseOrderRepository implements OrderRepository {
     var breakfast = '08:00';
     var lunch = '13:00';
     var dinner = '20:00';
+    var supportPhone = '+919000000000';
 
     for (final row in rows as List<dynamic>) {
       final key = row['key'] as String?;
@@ -469,6 +470,11 @@ class SupabaseOrderRepository implements OrderRepository {
         breakfast = (val['breakfast'] as String?) ?? breakfast;
         lunch = (val['lunch'] as String?) ?? lunch;
         dinner = (val['dinner'] as String?) ?? dinner;
+      } else if (key == 'support_phone' && val != null) {
+        final raw = val.toString().trim();
+        if (raw.isNotEmpty) {
+          supportPhone = raw;
+        }
       }
     }
 
@@ -478,6 +484,7 @@ class SupabaseOrderRepository implements OrderRepository {
       breakfastStart: breakfast,
       lunchStart: lunch,
       dinnerStart: dinner,
+      supportPhone: supportPhone,
     );
   }
 
@@ -629,8 +636,11 @@ class SupabaseAdminRepository implements AdminRepository {
         breakfast = (val['breakfast'] as String?) ?? breakfast;
         lunch = (val['lunch'] as String?) ?? lunch;
         dinner = (val['dinner'] as String?) ?? dinner;
-      } else if (key == 'support_phone' && val is String) {
-        supportPhone = val;
+      } else if (key == 'support_phone' && val != null) {
+        final raw = val.toString().trim();
+        if (raw.isNotEmpty) {
+          supportPhone = raw;
+        }
       }
     }
 
@@ -647,6 +657,7 @@ class SupabaseAdminRepository implements AdminRepository {
         breakfastStart: breakfast,
         lunchStart: lunch,
         dinnerStart: dinner,
+        supportPhone: supportPhone,
       ),
       supportPhone: supportPhone,
     );

@@ -65,24 +65,10 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
     final selectedTomorrowCancelled = commerce.tomorrowCancelledFor(selectedTab);
     final selectedTomorrowOrder = commerce.tomorrowOrderFor(selectedTab);
-    final isRefreshing = commerce.isLoading || menuAsync.isLoading;
-
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          StitchTopBar(
-            title: 'PG Food',
-            showBack: false,
-            showHome: false,
-            isRefreshing: isRefreshing,
-            onRefresh: () async {
-              await Future.wait([
-                ref.refresh(menuItemsProvider.future),
-                ref.read(commerceControllerProvider.notifier).refreshAll(),
-              ]);
-            },
-          ),
           _MenuHeader(
             greeting: '${_greetingForTime()}, $firstName',
             address: defaultAddress,
@@ -499,11 +485,14 @@ class _MenuHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenPadding,
-        8,
+        16,
         AppSpacing.screenPadding,
-        8,
+        12,
       ),
-      color: AppColors.background,
+      decoration: const BoxDecoration(
+        color: AppColors.primaryTint,
+        border: Border(bottom: BorderSide(color: AppColors.primaryFixed)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -525,7 +514,7 @@ class _MenuHeader extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryTint,
+                    color: AppColors.cardSurface,
                     borderRadius:
                         BorderRadius.circular(AppSpacing.chipRadius),
                     border: Border.all(color: AppColors.primaryFixed),
@@ -558,9 +547,10 @@ class _MenuHeader extends StatelessWidget {
                     Container(
                       width: 38,
                       height: 38,
-                      decoration: const BoxDecoration(
-                        color: AppColors.surfaceContainer,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
                         shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.primaryFixed),
                       ),
                       child: const Icon(
                         Icons.notifications_none_rounded,
@@ -585,7 +575,7 @@ class _MenuHeader extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           InkWell(
             onTap: onAddressTap,
             borderRadius: BorderRadius.circular(8),
@@ -645,11 +635,11 @@ class _MealTabBar extends StatelessWidget {
         4,
       ),
       child: Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: AppColors.surfaceAlt,
+          color: AppColors.primaryTint,
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AppColors.primaryFixed),
         ),
         child: Row(
           children: MealType.values.map((tab) {
@@ -664,8 +654,9 @@ class _MealTabBar extends StatelessWidget {
                   height: 38,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color:
-                        isSelected ? AppColors.primary : Colors.transparent,
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.cardSurface.withValues(alpha: 0.56),
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Row(
@@ -1388,7 +1379,7 @@ class _FixedMealSubscribeSheetBodyState
         SnackBar(
           content: Text(
             ok
-                ? '${widget.mealType.displayName} subscription active (₹${widget.anchorItem.price}/day).'
+                ? '${widget.mealType.displayName} subscription is active.'
                 : (commerce.errorMessage ?? 'Could not activate subscription.'),
           ),
         ),
@@ -1459,10 +1450,10 @@ class _FixedMealSubscribeSheetBodyState
                         ),
                       ),
                       Text(
-                        '₹$price/day',
-                        style: AppTheme.body.copyWith(
-                          fontWeight: FontWeight.w700,
+                        'Fixed menu',
+                        style: AppTheme.caption.copyWith(
                           color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -1600,7 +1591,7 @@ class _FixedMealSubscribeSheetBodyState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Wallet balance is ₹${commerce.summary.balance}. Add money so daily ₹$price meals confirm automatically.',
+                        'Your wallet balance is low. Add money so future meals can be confirmed automatically.',
                         style: AppTheme.caption.copyWith(
                           color: AppColors.textPrimary,
                         ),

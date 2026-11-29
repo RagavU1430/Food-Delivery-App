@@ -377,6 +377,7 @@ class AppSettings {
     this.breakfastStart = '08:00',
     this.lunchStart = '13:00',
     this.dinnerStart = '20:00',
+    this.supportPhone = '+919000000000',
   });
 
   final int cutoffHours;
@@ -384,6 +385,25 @@ class AppSettings {
   final String breakfastStart;
   final String lunchStart;
   final String dinnerStart;
+  final String supportPhone;
+
+  AppSettings copyWith({
+    int? cutoffHours,
+    TopUpLimits? topUpLimits,
+    String? breakfastStart,
+    String? lunchStart,
+    String? dinnerStart,
+    String? supportPhone,
+  }) {
+    return AppSettings(
+      cutoffHours: cutoffHours ?? this.cutoffHours,
+      topUpLimits: topUpLimits ?? this.topUpLimits,
+      breakfastStart: breakfastStart ?? this.breakfastStart,
+      lunchStart: lunchStart ?? this.lunchStart,
+      dinnerStart: dinnerStart ?? this.dinnerStart,
+      supportPhone: supportPhone ?? this.supportPhone,
+    );
+  }
 
   DateTime slotStartFor(DateTime date, MealType mealType) {
     final hhmm = switch (mealType) {

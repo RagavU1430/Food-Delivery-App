@@ -14,7 +14,7 @@ class LocalCommerceEngine {
     this.onLoadState,
   }) : _settings = settings;
 
-  final AppSettings _settings;
+  AppSettings _settings;
   final Future<void> Function(String json)? onSaveState;
   final Future<String?> Function()? onLoadState;
 
@@ -28,6 +28,10 @@ class LocalCommerceEngine {
   final List<AppNotificationItem> _notifications = [];
 
   AppSettings get settings => _settings;
+
+  void updateSettings(AppSettings next) {
+    _settings = next;
+  }
 
   Future<void> _ensureHydrated() async {
     if (_hydrated) return;

@@ -203,7 +203,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
   final _minCtrl = TextEditingController();
   final _maxCtrl = TextEditingController();
   final _supportCtrl = TextEditingController();
-  bool _initialized = false;
+  int? _syncedCutoff;
+  int? _syncedMin;
+  int? _syncedMax;
+  String? _syncedSupport;
 
   @override
   void dispose() {
@@ -215,12 +218,34 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
   }
 
   void _syncFields(AdminDashboardSnapshot s) {
-    if (_initialized) return;
-    _cutoffCtrl.text = '${s.settings.cutoffHours}';
-    _minCtrl.text = '${s.settings.topUpLimits.min}';
-    _maxCtrl.text = '${s.settings.topUpLimits.max}';
-    _supportCtrl.text = s.supportPhone;
-    _initialized = true;
+    final cutoff = s.settings.cutoffHours;
+    final min = s.settings.topUpLimits.min;
+    final max = s.settings.topUpLimits.max;
+    final support = s.supportPhone;
+
+    if (_syncedCutoff != cutoff &&
+        (_syncedCutoff == null || _cutoffCtrl.text == '$_syncedCutoff')) {
+      _cutoffCtrl.text = '$cutoff';
+    }
+    _syncedCutoff = cutoff;
+
+    if (_syncedMin != min &&
+        (_syncedMin == null || _minCtrl.text == '$_syncedMin')) {
+      _minCtrl.text = '$min';
+    }
+    _syncedMin = min;
+
+    if (_syncedMax != max &&
+        (_syncedMax == null || _maxCtrl.text == '$_syncedMax')) {
+      _maxCtrl.text = '$max';
+    }
+    _syncedMax = max;
+
+    if (_syncedSupport != support &&
+        (_syncedSupport == null || _supportCtrl.text == _syncedSupport)) {
+      _supportCtrl.text = support;
+    }
+    _syncedSupport = support;
   }
 
   Future<void> _generateOrders(DateTime targetDate, String label) async {
