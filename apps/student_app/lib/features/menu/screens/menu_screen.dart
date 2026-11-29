@@ -804,17 +804,12 @@ class _StitchMenuTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '₹${item.price}',
-                      style: AppTheme.cardTitle.copyWith(
-                        color: AppColors.primaryDark,
-                        fontSize: 15,
+                      '${item.calories}',
+                      style: AppTheme.body.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${item.calories} kcal',
-                      style: AppTheme.labelSmall,
-                    ),
+                    Text('kcal', style: AppTheme.labelSmall),
                   ],
                 ),
               ],
