@@ -33,7 +33,7 @@ alter table public.orders
   check (status in ('scheduled', 'confirmed', 'dispatched', 'delivered', 'cancelled', 'failed'));
 
 -- 2. Support 9-digit delivery partner number (123456789) alongside 10-digit Indian numbers
-create or replace function public.normalize_indian_phone(p_phone text)
+create or replace function public.normalize_indian_phone(p_raw text)
 returns text
 language plpgsql
 immutable
@@ -41,7 +41,7 @@ as $$
 declare
   v_digits text;
 begin
-  v_digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_digits := regexp_replace(coalesce(p_raw, ''), '\D', '', 'g');
   if v_digits = '123456789' or v_digits = '91123456789' then
     return '+91123456789';
   end if;
