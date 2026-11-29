@@ -96,4 +96,13 @@ abstract class AuthRepository {
   Future<void> setDefaultAddress(String addressId);
 
   Future<void> signOut();
+
+  /// Returns true if the phone number has a registered account.
+  Future<bool> phoneExists({required String phoneE164});
+
+  /// Changes the password for the given phone number (hashed with SHA-256 before storing).
+  Future<void> changePassword({
+    required String phoneE164,
+    required String newPassword,
+  });
 }

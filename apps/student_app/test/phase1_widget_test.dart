@@ -8,6 +8,7 @@ import 'package:pg_food_student/core/providers/app_providers.dart';
 import 'package:pg_food_student/core/router/app_router.dart';
 import 'package:pg_food_student/core/theme/app_theme.dart';
 import 'package:pg_food_student/features/auth/providers/auth_controller.dart';
+import 'package:pg_food_student/features/auth/screens/forgot_password_screen.dart';
 import 'package:pg_food_student/features/auth/screens/login_screen.dart';
 import 'package:pg_food_student/features/menu/screens/menu_screen.dart';
 import 'package:pg_food_student/features/navigation/main_shell_screen.dart';
@@ -297,6 +298,10 @@ void main() {
     expect(find.text('Email address'), findsNothing);
     expect(find.text('Sign In'), findsWidgets);
     expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+    expect(find.byIcon(Icons.home_outlined), findsNothing);
 
     await tester.ensureVisible(find.text('Sign In').last);
     await tester.tap(find.text('Sign In').last);
@@ -316,9 +321,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Email address'), findsNothing);
-    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.home_outlined), findsOneWidget);
+    expect(find.text('Forgot password?'), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+    expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+    expect(find.byIcon(Icons.home_outlined), findsNothing);
   });
 
   testWidgets('LoginScreen shows concise Wrong number or password on Sign In error',
@@ -666,5 +672,62 @@ void main() {
     expect(find.text('₹500'), findsOneWidget);
     expect(find.text('₹1000'), findsOneWidget);
     expect(find.text('Custom Amount (₹)'), findsOneWidget);
+  });
+
+  testWidgets('ForgotPasswordScreen verifies phone and updates password',
+      (tester) async {
+    final mockAuth = MockAuthRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ..._testOverrides(),
+          authRepositoryProvider.overrideWithValue(mockAuth),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const ForgotPasswordScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Forgot Password'), findsOneWidget);
+    expect(find.text('Reset your password'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, '9876543210');
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create new password'), findsOneWidget);
+    expect(find.text('+919876543210'), findsOneWidget);
+
+    final pwFields = find.byType(TextFormField);
+    await tester.enterText(pwFields.at(0), 'newpass123');
+    await tester.enterText(pwFields.at(1), 'newpass123');
+    await tester.ensureVisible(find.text('Save New Password'));
+    await tester.tap(find.text('Save New Password'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Password updated!'), findsOneWidget);
+    expect(find.text('Go to Sign In'), findsOneWidget);
+
+    // Verify new password works and old password is rejected
+    await tester.runAsync(() async {
+      final session = await mockAuth.signInWithPhonePassword(
+        phoneE164: '+919876543210',
+        password: 'newpass123',
+      );
+      expect(session.isAuthenticated, isTrue);
+
+      await expectLater(
+        () => mockAuth.signInWithPhonePassword(
+          phoneE164: '+919876543210',
+          password: 'wrongoldpassword',
+        ),
+        throwsException,
+      );
+    });
   });
 }

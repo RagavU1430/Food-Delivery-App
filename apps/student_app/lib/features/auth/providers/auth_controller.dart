@@ -146,6 +146,42 @@ class AuthController extends StateNotifier<AuthUiState> {
     state = const AuthUiState(isInitializing: false);
   }
 
+  /// Returns true if the phone number exists in the system (used by forgot-password flow).
+  Future<bool> verifyPhoneExists({required String phoneE164}) async {
+    state = state.copyWith(isBusy: true, clearError: true);
+    try {
+      final exists = await _repository.phoneExists(phoneE164: phoneE164);
+      state = state.copyWith(isBusy: false);
+      return exists;
+    } catch (e) {
+      state = state.copyWith(isBusy: false, errorMessage: _cleanError(e));
+      return false;
+    }
+  }
+
+  /// Changes the password for an already-verified phone number.
+  /// Returns true on success.
+  Future<bool> changePassword({
+    required String phoneE164,
+    required String newPassword,
+  }) async {
+    state = state.copyWith(isBusy: true, clearError: true);
+    try {
+      await _repository.changePassword(
+        phoneE164: phoneE164,
+        newPassword: newPassword,
+      );
+      state = state.copyWith(isBusy: false);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isBusy: false,
+        errorMessage: 'Could not update password. Please try again.',
+      );
+      return false;
+    }
+  }
+
   void clearError() {
     if (state.errorMessage != null) {
       state = state.copyWith(clearError: true);

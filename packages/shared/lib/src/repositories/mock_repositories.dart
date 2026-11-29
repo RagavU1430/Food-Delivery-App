@@ -25,6 +25,7 @@ class MockAuthRepository implements AuthRepository {
   String? _activePhone;
   UserProfile? _profile;
   final List<DeliveryAddress> _addresses = [];
+  final Map<String, String> _passwordDigests = {};
 
   @override
   Future<AuthSessionState> restoreSession() async {
@@ -85,10 +86,15 @@ class MockAuthRepository implements AuthRepository {
       throw Exception('Wrong number or password');
     }
     // Hash credentials with SHA-256 even in mock mode so no plaintext secret is stored.
-    AuthSecurity.hashLoginCredentials(
+    final digest = AuthSecurity.hashLoginCredentials(
       phoneE164: phoneE164,
       password: password,
     );
+    final existingDigest = _passwordDigests[phoneE164];
+    if (existingDigest != null && existingDigest != digest) {
+      throw Exception('Wrong number or password');
+    }
+    _passwordDigests[phoneE164] = digest;
     _activePhone = phoneE164;
 
     if (phoneE164.endsWith('99999') && _profile == null) {
@@ -203,6 +209,28 @@ class MockAuthRepository implements AuthRepository {
     if (onClearSession != null) {
       await onClearSession!();
     }
+  }
+
+  @override
+  Future<bool> phoneExists({required String phoneE164}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (phoneE164 == '+910000000000') return false;
+    return phoneE164.trim().length >= 10;
+  }
+
+  @override
+  Future<void> changePassword({
+    required String phoneE164,
+    required String newPassword,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (newPassword.trim().length < 6) {
+      throw Exception('Password must be at least 6 characters');
+    }
+    _passwordDigests[phoneE164] = AuthSecurity.hashLoginCredentials(
+      phoneE164: phoneE164,
+      password: newPassword,
+    );
   }
 }
 

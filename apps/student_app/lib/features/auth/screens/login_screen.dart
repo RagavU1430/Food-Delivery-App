@@ -60,37 +60,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            StitchTopBar(
-              title: _isSignUp ? 'Create Account' : 'PG Food',
-              isRefreshing: authState.isInitializing,
-              onBack: () {
-                if (_isSignUp) {
-                  setState(() => _isSignUp = false);
-                }
-                ref.read(authControllerProvider.notifier).clearError();
-              },
-              onRefresh: () {
-                _phoneController.clear();
-                _passwordController.clear();
-                ref.read(authControllerProvider.notifier).clearError();
-              },
-              onHome: () {
-                setState(() => _isSignUp = false);
-                ref.read(authControllerProvider.notifier).clearError();
-              },
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Center(
-                      child: PgFoodLogo(size: 58, showSubtitle: true),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.screenPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: AppSpacing.md),
+              const Center(
+                child: PgFoodLogo(size: 68, showSubtitle: true),
+              ),
+              const SizedBox(height: AppSpacing.md),
               Form(
                 key: _formKey,
                 child: Container(
@@ -110,6 +89,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Sign In / Create Account toggle
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
@@ -199,7 +179,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             .read(authControllerProvider.notifier)
                             .clearError(),
                       ),
-                      const SizedBox(height: AppSpacing.md),
+                      // Forgot password link — only shown on Sign In mode
+                      if (!_isSignUp) ...[
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () =>
+                                context.push(AppRoutes.forgotPassword),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              'Forgot password?',
+                              style: AppTheme.caption.copyWith(
+                                color: AppColors.primaryDark,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
                       PrimaryButton(
                         label: _isSignUp ? 'Create Account' : 'Sign In',
                         isLoading: authState.isBusy,
@@ -221,9 +224,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ],
           ),
-        ),
-      ),
-          ],
         ),
       ),
     );

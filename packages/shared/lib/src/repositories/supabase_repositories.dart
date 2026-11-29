@@ -170,6 +170,33 @@ class SupabaseAuthRepository implements AuthRepository {
     }
     await _sessionStore.clear();
   }
+
+  @override
+  Future<bool> phoneExists({required String phoneE164}) async {
+    final res = await _client.rpc(
+      'mobile_phone_exists',
+      params: {'p_phone': phoneE164},
+    );
+    // RPC returns a single boolean
+    if (res is bool) return res;
+    if (res is List && res.isNotEmpty) return res.first as bool? ?? false;
+    return false;
+  }
+
+  @override
+  Future<void> changePassword({
+    required String phoneE164,
+    required String newPassword,
+  }) async {
+    final digest = AuthSecurity.hashLoginCredentials(
+      phoneE164: phoneE164,
+      password: newPassword,
+    );
+    await _client.rpc(
+      'mobile_change_password',
+      params: {'p_phone': phoneE164, 'p_new_password': digest},
+    );
+  }
 }
 
 class SupabaseMenuRepository implements MenuRepository {
