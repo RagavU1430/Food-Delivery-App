@@ -469,6 +469,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Student login'), findsNothing);
+    await tester.tap(find.text('Breakfast'));
+    await tester.pumpAndSettle();
     expect(find.text('Podi Idli').first, findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Admin'), findsNothing);
@@ -579,6 +581,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Breakfast'));
+    await tester.pumpAndSettle();
+
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
     expect(find.byIcon(Icons.refresh_rounded), findsNothing);
     expect(find.byIcon(Icons.home_outlined), findsNothing);
@@ -683,6 +688,9 @@ void main() {
       ),
       startDate: DateTime(now.year, now.month, now.day),
     );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Breakfast'));
     await tester.pumpAndSettle();
 
     expect(find.text('Insufficient Wallet Balance'), findsOneWidget);
