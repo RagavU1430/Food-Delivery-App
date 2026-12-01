@@ -94,6 +94,11 @@ class MenuItemCard extends StatelessWidget {
                                   dotColor: AppColors.macroCarbs,
                                   text: '~${item.carbsG}g C',
                                 ),
+                              if (item.fatG > 0)
+                                _MacroPill(
+                                  dotColor: AppColors.macroFat,
+                                  text: '~${item.fatG}g F',
+                                ),
                             ],
                           ),
                         ],
