@@ -2,14 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pg_food_shared/pg_food_shared.dart';
 
-import '../../../core/providers/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../widgets/app_buttons.dart';
 import '../../../widgets/brand_widgets.dart';
-import '../../wallet/providers/commerce_controller.dart';
 
-/// Stitch "Item Detail Bottom Sheet" with Meal Subscription activation & wallet check.
+/// Stitch "Item Detail Bottom Sheet" showing dish details & nutrition breakdown.
 void showItemDetailBottomSheet(
   BuildContext context,
   WidgetRef ref, {
@@ -22,115 +19,17 @@ void showItemDetailBottomSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (ctx) => _ItemDetailBottomSheetBody(
-      item: item,
-      parentContext: context,
-    ),
+    builder: (ctx) => _ItemDetailBottomSheetBody(item: item),
   );
 }
 
-class _ItemDetailBottomSheetBody extends ConsumerStatefulWidget {
-  const _ItemDetailBottomSheetBody({
-    required this.item,
-    required this.parentContext,
-  });
+class _ItemDetailBottomSheetBody extends StatelessWidget {
+  const _ItemDetailBottomSheetBody({required this.item});
 
   final MenuItem item;
-  final BuildContext parentContext;
-
-  @override
-  ConsumerState<_ItemDetailBottomSheetBody> createState() =>
-      _ItemDetailBottomSheetBodyState();
-}
-
-class _ItemDetailBottomSheetBodyState
-    extends ConsumerState<_ItemDetailBottomSheetBody> {
-  bool _startTomorrow = false;
-  int? _durationDays; // null = ongoing until paused/cancelled
-
-  Future<void> _confirmAndActivate() async {
-    final item = widget.item;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final startDate =
-        _startTomorrow ? today.add(const Duration(days: 1)) : today;
-    final endDate = _durationDays == null
-        ? null
-        : startDate.add(Duration(days: _durationDays! - 1));
-
-    final walletBalance =
-        ref.read(commerceControllerProvider).summary.balance;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dlgCtx) => AlertDialog(
-        backgroundColor: AppColors.cardSurface,
-        title: Text(
-          'Activate ${item.mealType.displayName} Subscription?',
-          style: AppTheme.sectionHeading,
-        ),
-        content: Text(
-          'Meal: ${item.name}\n'
-          'Duration: ${_durationDays == null ? 'Ongoing until paused/cancelled' : '$_durationDays days'}\n'
-          'Wallet balance: ₹$walletBalance\n\n'
-          '${walletBalance < item.price ? 'Note: Your wallet balance is low. Recharge your wallet so daily orders confirm automatically.' : 'Confirmed meals will be deducted automatically from your wallet.'}',
-          style: AppTheme.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dlgCtx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.textPrimary,
-              elevation: 0,
-            ),
-            onPressed: () => Navigator.of(dlgCtx).pop(true),
-            child: const Text('Activate'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final ok = await ref
-        .read(commerceControllerProvider.notifier)
-        .activateSubscription(
-          item: item,
-          startDate: startDate,
-          endDate: endDate,
-        );
-
-    if (!mounted) return;
-    Navigator.of(context).pop();
-
-    if (widget.parentContext.mounted) {
-      final commerce = ref.read(commerceControllerProvider);
-      ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? '${item.mealType.displayName} subscription active (${item.name}).'
-                : (commerce.errorMessage ?? 'Could not activate subscription.'),
-          ),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
-    final commerce = ref.watch(commerceControllerProvider);
-    final existingSub = commerce.subscriptionFor(item.mealType);
-    final isAlreadyThisPlan = existingSub != null &&
-        existingSub.status == SubscriptionStatus.active &&
-        existingSub.menuItemId == item.id;
-    final lowFunds = commerce.summary.balance < item.price;
-
     final fallbackIcon = switch (item.mealType) {
       MealType.breakfast => Icons.free_breakfast_rounded,
       MealType.lunch => Icons.lunch_dining_rounded,
@@ -144,7 +43,7 @@ class _ItemDetailBottomSheetBodyState
           AppSpacing.screenPadding,
           12,
           AppSpacing.screenPadding,
-          AppSpacing.sm,
+          AppSpacing.md,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -291,177 +190,6 @@ class _ItemDetailBottomSheetBodyState
                     ),
                   ],
                 ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            // Subscription Start & Duration options
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'DAILY ${item.mealType.displayName.toUpperCase()} SUBSCRIPTION',
-                    style: AppTheme.labelSmall.copyWith(
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Start Today'),
-                        selected: !_startTomorrow,
-                        onSelected: (_) =>
-                            setState(() => _startTomorrow = false),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.cardSurface,
-                        checkmarkColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        labelStyle: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Start Tomorrow'),
-                        selected: _startTomorrow,
-                        onSelected: (_) =>
-                            setState(() => _startTomorrow = true),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.cardSurface,
-                        checkmarkColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        labelStyle: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Ongoing'),
-                        selected: _durationDays == null,
-                        onSelected: (_) =>
-                            setState(() => _durationDays = null),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.cardSurface,
-                        checkmarkColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        labelStyle: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      ChoiceChip(
-                        label: const Text('7 Days'),
-                        selected: _durationDays == 7,
-                        onSelected: (_) => setState(() => _durationDays = 7),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.cardSurface,
-                        checkmarkColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        labelStyle: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      ChoiceChip(
-                        label: const Text('30 Days'),
-                        selected: _durationDays == 30,
-                        onSelected: (_) => setState(() => _durationDays = 30),
-                        selectedColor: AppColors.primary,
-                        backgroundColor: AppColors.cardSurface,
-                        checkmarkColor: AppColors.textPrimary,
-                        side: const BorderSide(color: AppColors.border),
-                        labelStyle: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (lowFunds) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(
-                    color: AppColors.warning.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      size: 18,
-                      color: AppColors.warning,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Your wallet balance is low. Add money so future orders confirm automatically.',
-                        style: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        ref.read(mainShellTabIndexProvider.notifier).state = 2;
-                      },
-                      child: Text(
-                        'Add Money',
-                        style: AppTheme.caption.copyWith(
-                          color: AppColors.primaryDark,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            if (!item.isAvailable)
-              const PrimaryButton(
-                label: 'Currently unavailable',
-                onPressed: null,
-              )
-            else
-              PrimaryButton(
-                label: isAlreadyThisPlan
-                    ? 'Update ${item.mealType.displayName} Subscription'
-                    : 'Subscribe ${item.mealType.displayName}',
-                icon: Icons.autorenew_rounded,
-                isLoading: commerce.isMutating,
-                onPressed: _confirmAndActivate,
-              ),
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'Back to ${item.mealType.displayName} Menu',
-                style: AppTheme.caption.copyWith(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
               ),
             ),
           ],
