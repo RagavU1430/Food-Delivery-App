@@ -743,12 +743,17 @@ class _MenuTabState extends ConsumerState<_MenuTab> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Switch(
+                        Switch.adaptive(
                           value: item.isAvailable,
                           activeThumbColor: AppColors.primaryDark,
-                          onChanged: (val) => ref
-                              .read(adminControllerProvider.notifier)
-                              .toggleMenuAvailability(item.id, val),
+                          activeTrackColor: AppColors.primaryFixed,
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onChanged: (val) {
+                            HapticFeedback.selectionClick();
+                            ref
+                                .read(adminControllerProvider.notifier)
+                                .toggleMenuAvailability(item.id, val);
+                          },
                         ),
                       ],
                     ),
@@ -756,26 +761,52 @@ class _MenuTabState extends ConsumerState<_MenuTab> {
                       '${item.mealType.displayName} • ${item.servingQty} • ${item.calories} kcal / ${item.proteinG}g P',
                       style: AppTheme.caption,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
-                        TextButton.icon(
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.textPrimary,
+                            side: const BorderSide(color: AppColors.border),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                           onPressed: () => _openItemEditor(item),
                           icon: const Icon(Icons.edit_outlined, size: 16),
                           label: const Text('Edit'),
                         ),
-                        TextButton.icon(
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.error,
+                            side: BorderSide(
+                              color: AppColors.error.withValues(alpha: 0.35),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                           onPressed: () => _confirmDelete(item),
                           icon: const Icon(
                             Icons.delete_outline_rounded,
                             size: 16,
-                            color: AppColors.error,
                           ),
-                          label: const Text(
-                            'Delete',
-                            style: TextStyle(color: AppColors.error),
-                          ),
+                          label: const Text('Delete'),
                         ),
                       ],
                     ),

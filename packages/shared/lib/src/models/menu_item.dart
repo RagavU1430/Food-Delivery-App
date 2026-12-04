@@ -45,6 +45,38 @@ class MenuItem {
   final bool isAvailable;
   final int sortOrder;
 
+  MenuItem copyWith({
+    String? id,
+    String? name,
+    MealType? mealType,
+    bool? isVeg,
+    String? servingQty,
+    int? calories,
+    int? proteinG,
+    int? carbsG,
+    int? fatG,
+    int? price,
+    String? imageUrl,
+    bool? isAvailable,
+    int? sortOrder,
+  }) {
+    return MenuItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      mealType: mealType ?? this.mealType,
+      isVeg: isVeg ?? this.isVeg,
+      servingQty: servingQty ?? this.servingQty,
+      calories: calories ?? this.calories,
+      proteinG: proteinG ?? this.proteinG,
+      carbsG: carbsG ?? this.carbsG,
+      fatG: fatG ?? this.fatG,
+      price: price ?? this.price,
+      imageUrl: imageUrl ?? this.imageUrl,
+      isAvailable: isAvailable ?? this.isAvailable,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
   factory MenuItem.fromJson(Map<String, dynamic> json) {
     return MenuItem(
       id: json['id'] as String,

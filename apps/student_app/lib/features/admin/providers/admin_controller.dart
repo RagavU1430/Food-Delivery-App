@@ -122,8 +122,42 @@ class AdminController extends StateNotifier<AdminUiState> {
         refreshMenu: true,
       );
 
+  Future<bool> _optimisticMutate(
+    AdminDashboardSnapshot Function(AdminDashboardSnapshot current) optimistic,
+    Future<void> Function() action, {
+    bool refreshMenu = false,
+    bool refreshCommerce = false,
+  }) async {
+    final previous = state.snapshot;
+    state = state.copyWith(
+      snapshot: optimistic(previous),
+      clearError: true,
+    );
+    try {
+      await action();
+      if (refreshMenu) {
+        _ref.invalidate(menuItemsProvider);
+      }
+      if (refreshCommerce) {
+        await _ref.read(commerceControllerProvider.notifier).refreshAll();
+      }
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        snapshot: previous,
+        errorMessage: _clean(e),
+      );
+      return false;
+    }
+  }
+
   Future<bool> toggleMenuAvailability(String itemId, bool isAvailable) =>
-      _mutate(
+      _optimisticMutate(
+        (s) => s.copyWith(
+          menuItems: s.menuItems
+              .map((m) => m.id == itemId ? m.copyWith(isAvailable: isAvailable) : m)
+              .toList(),
+        ),
         () => _repo.toggleMenuAvailability(
           itemId: itemId,
           isAvailable: isAvailable,
@@ -131,7 +165,10 @@ class AdminController extends StateNotifier<AdminUiState> {
         refreshMenu: true,
       );
 
-  Future<bool> deleteMenuItem(String itemId) => _mutate(
+  Future<bool> deleteMenuItem(String itemId) => _optimisticMutate(
+        (s) => s.copyWith(
+          menuItems: s.menuItems.where((m) => m.id != itemId).toList(),
+        ),
         () => _repo.deleteMenuItem(itemId),
         refreshMenu: true,
       );

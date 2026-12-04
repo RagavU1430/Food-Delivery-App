@@ -168,4 +168,26 @@ class AdminDashboardSnapshot {
   final List<AdminPaymentView> payments;
   final AppSettings settings;
   final String supportPhone;
+
+  AdminDashboardSnapshot copyWith({
+    List<AdminUserSummary>? users,
+    List<AdminAllowlistEntry>? allowlist,
+    List<MenuItem>? menuItems,
+    List<AdminSubscriptionView>? subscriptions,
+    List<AdminOrderView>? orders,
+    List<AdminPaymentView>? payments,
+    AppSettings? settings,
+    String? supportPhone,
+  }) {
+    return AdminDashboardSnapshot(
+      users: users ?? this.users,
+      allowlist: allowlist ?? this.allowlist,
+      menuItems: menuItems ?? this.menuItems,
+      subscriptions: subscriptions ?? this.subscriptions,
+      orders: orders ?? this.orders,
+      payments: payments ?? this.payments,
+      settings: settings ?? this.settings,
+      supportPhone: supportPhone ?? this.supportPhone,
+    );
+  }
 }
