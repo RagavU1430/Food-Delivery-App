@@ -27,134 +27,30 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _showRaiseTicketSheet(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required String supportPhone,
     required String shortId,
     required String customerName,
   }) async {
-    const categories = [
-      'Meal Quality',
-      'Late / Missing Delivery',
-      'Wallet / Recharge',
-      'Subscription / Skip',
-      'Other',
-    ];
-    var selectedCategory = categories.first;
-    final detailsCtrl = TextEditingController();
-
-    final submitted = await showModalBottomSheet<String>(
+    final created = await showModalBottomSheet<SupportTicket>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.screenPadding,
-                16,
-                AppSpacing.screenPadding,
-                MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.md,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text('Raise Support Ticket', style: AppTheme.sectionHeading),
-                    const SizedBox(height: 4),
-                    Text(
-                      'For $customerName (ID: PG-$shortId) • Support: $supportPhone',
-                      style: AppTheme.caption,
-                    ),
-                    const SizedBox(height: 12),
-                    Text('Issue Category', style: AppTheme.labelSmall),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: categories.map((cat) {
-                        final selected = selectedCategory == cat;
-                        return ChoiceChip(
-                          label: Text(cat),
-                          selected: selected,
-                          onSelected: (_) =>
-                              setSheetState(() => selectedCategory = cat),
-                          selectedColor: AppColors.primary,
-                          backgroundColor: AppColors.surfaceAlt,
-                          checkmarkColor: AppColors.textPrimary,
-                          side: const BorderSide(color: AppColors.border),
-                          labelStyle: AppTheme.caption.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: detailsCtrl,
-                      maxLines: 3,
-                      decoration: InputDecoration(
-                        labelText: 'Describe your issue',
-                        hintText: 'Share meal slot, order date, or issue details...',
-                        filled: true,
-                        fillColor: AppColors.surfaceAlt,
-                        border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.cardRadius),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    PrimaryButton(
-                      label: 'Submit Ticket',
-                      icon: Icons.confirmation_number_outlined,
-                      onPressed: () {
-                        final note = detailsCtrl.text.trim();
-                        if (note.isEmpty) {
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            const SnackBar(
-                              content: Text('Please enter a short description.'),
-                            ),
-                          );
-                          return;
-                        }
-                        Navigator.of(ctx).pop(selectedCategory);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (sheetCtx) => _RaiseTicketSheet(
+        shortId: shortId,
+        customerName: customerName,
+      ),
     );
 
-    detailsCtrl.dispose();
-    if (submitted != null && context.mounted) {
-      final ticketCode =
-          'TKT-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    if (created != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Ticket $ticketCode ($submitted) raised. Mess Support ($supportPhone) will reach out.',
+            'Ticket ${created.ticketCode} (${created.category}) sent! Admin & Staff notified ($supportPhone).',
           ),
         ),
       );
@@ -944,6 +840,7 @@ class ProfileScreen extends ConsumerWidget {
                         subtitle: 'Report meal, delivery, or wallet issues',
                         onTap: () => _showRaiseTicketSheet(
                           context,
+                          ref,
                           supportPhone: supportPhone,
                           shortId: shortId,
                           customerName:
@@ -974,6 +871,99 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (commerce.tickets.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.cardShadow,
+                          blurRadius: 8,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('My Support Tickets', style: AppTheme.cardTitle),
+                        const SizedBox(height: 10),
+                        ...commerce.tickets.map((ticket) {
+                          final statusColor = switch (ticket.status) {
+                            SupportTicketStatus.open => AppColors.warning,
+                            SupportTicketStatus.inProgress =>
+                              AppColors.primaryDark,
+                            SupportTicketStatus.resolved => AppColors.success,
+                          };
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceAlt,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${ticket.ticketCode} • ${ticket.category}',
+                                        style: AppTheme.body.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    _MiniStatPill(
+                                      label: ticket.status.displayName,
+                                      color: statusColor,
+                                      bg: statusColor.withValues(alpha: 0.12),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                SelectableText(
+                                  ticket.message,
+                                  style: AppTheme.caption.copyWith(
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                if (ticket.staffReply.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cardSurface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: statusColor.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Support Reply${ticket.handlerName.isNotEmpty ? ' (${ticket.handlerName})' : ''}: ${ticket.staffReply}',
+                                      style: AppTheme.caption.copyWith(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
 
                 // Logout CTA
@@ -1173,6 +1163,160 @@ class _MiniStatPill extends StatelessWidget {
       child: Text(
         label,
         style: AppTheme.labelSmall.copyWith(color: color),
+      ),
+    );
+  }
+}
+
+class _RaiseTicketSheet extends ConsumerStatefulWidget {
+  const _RaiseTicketSheet({
+    required this.shortId,
+    required this.customerName,
+  });
+
+  final String shortId;
+  final String customerName;
+
+  @override
+  ConsumerState<_RaiseTicketSheet> createState() => _RaiseTicketSheetState();
+}
+
+class _RaiseTicketSheetState extends ConsumerState<_RaiseTicketSheet> {
+  static const _categories = [
+    'Meal Quality',
+    'Late / Missing Delivery',
+    'Wallet / Recharge',
+    'Subscription / Skip',
+    'Other',
+  ];
+
+  String _selectedCategory = _categories.first;
+  final TextEditingController _detailsCtrl = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _detailsCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        16,
+        AppSpacing.screenPadding,
+        MediaQuery.of(context).viewInsets.bottom + AppSpacing.md,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('Raise Support Ticket', style: AppTheme.sectionHeading),
+            const SizedBox(height: 4),
+            Text(
+              'For ${widget.customerName} (ID: PG-${widget.shortId}) • No character limit — Admin & Staff are notified immediately.',
+              style: AppTheme.caption,
+            ),
+            const SizedBox(height: 12),
+            Text('Issue Category', style: AppTheme.labelSmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: _categories.map((cat) {
+                final selected = _selectedCategory == cat;
+                return ChoiceChip(
+                  label: Text(cat),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _selectedCategory = cat),
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceAlt,
+                  checkmarkColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                  labelStyle: AppTheme.caption.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _detailsCtrl,
+              minLines: 4,
+              maxLines: 8,
+              maxLength: null,
+              keyboardType: TextInputType.multiline,
+              decoration: InputDecoration(
+                labelText: 'Describe your issue (any length)',
+                hintText:
+                    'Write as much detail as needed — meal slot, order date, or issue details...',
+                alignLabelWithHint: true,
+                filled: true,
+                fillColor: AppColors.surfaceAlt,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            PrimaryButton(
+              label: 'Submit Ticket',
+              icon: Icons.confirmation_number_outlined,
+              isLoading: _isSubmitting,
+              onPressed: _isSubmitting
+                  ? null
+                  : () async {
+                      final note = _detailsCtrl.text.trim();
+                      if (note.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Please enter a description for your ticket.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      setState(() => _isSubmitting = true);
+                      final ticket = await ref
+                          .read(commerceControllerProvider.notifier)
+                          .createSupportTicket(
+                            category: _selectedCategory,
+                            message: note,
+                          );
+                      if (!context.mounted) return;
+                      if (ticket != null) {
+                        Navigator.of(context).pop(ticket);
+                      } else {
+                        setState(() => _isSubmitting = false);
+                        final err = ref
+                                .read(commerceControllerProvider)
+                                .errorMessage ??
+                            'Could not submit support ticket.';
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(err)),
+                        );
+                      }
+                    },
+            ),
+          ],
+        ),
       ),
     );
   }

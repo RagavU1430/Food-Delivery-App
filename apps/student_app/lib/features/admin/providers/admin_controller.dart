@@ -11,18 +11,21 @@ class AdminUiState {
     this.isLoading = false,
     this.isMutating = false,
     this.snapshot = const AdminDashboardSnapshot(),
+    this.tickets = const [],
     this.errorMessage,
   });
 
   final bool isLoading;
   final bool isMutating;
   final AdminDashboardSnapshot snapshot;
+  final List<SupportTicket> tickets;
   final String? errorMessage;
 
   AdminUiState copyWith({
     bool? isLoading,
     bool? isMutating,
     AdminDashboardSnapshot? snapshot,
+    List<SupportTicket>? tickets,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -30,6 +33,7 @@ class AdminUiState {
       isLoading: isLoading ?? this.isLoading,
       isMutating: isMutating ?? this.isMutating,
       snapshot: snapshot ?? this.snapshot,
+      tickets: tickets ?? this.tickets,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -58,10 +62,55 @@ class AdminController extends StateNotifier<AdminUiState> {
   Future<void> refresh() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final snapshot = await _repo.fetchDashboard();
-      state = state.copyWith(isLoading: false, snapshot: snapshot);
+      final results = await Future.wait([
+        _repo.fetchDashboard(),
+        _repo.fetchSupportTickets().catchError((_) => const <SupportTicket>[]),
+      ]);
+      state = state.copyWith(
+        isLoading: false,
+        snapshot: results[0] as AdminDashboardSnapshot,
+        tickets: results[1] as List<SupportTicket>,
+      );
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: _clean(e));
+    }
+  }
+
+  Future<bool> updateSupportTicket({
+    required String ticketId,
+    required SupportTicketStatus status,
+    String staffReply = '',
+  }) async {
+    final previous = state.tickets;
+    state = state.copyWith(
+      tickets: state.tickets
+          .map((t) => t.id == ticketId
+              ? t.copyWith(
+                  status: status,
+                  staffReply: staffReply.trim().isNotEmpty
+                      ? staffReply.trim()
+                      : t.staffReply,
+                  updatedAt: DateTime.now(),
+                )
+              : t)
+          .toList(),
+      clearError: true,
+    );
+    try {
+      final updated = await _repo.updateSupportTicket(
+        ticketId: ticketId,
+        status: status,
+        staffReply: staffReply,
+      );
+      state = state.copyWith(
+        tickets: state.tickets
+            .map((t) => t.id == ticketId ? updated : t)
+            .toList(),
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(tickets: previous, errorMessage: _clean(e));
+      return false;
     }
   }
 

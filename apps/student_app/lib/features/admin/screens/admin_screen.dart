@@ -10,7 +10,9 @@ import '../../../widgets/app_buttons.dart';
 import '../../../widgets/app_text_field.dart';
 import '../../../widgets/brand_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../wallet/providers/commerce_controller.dart';
 import '../providers/admin_controller.dart';
+import '../widgets/support_ticket_card.dart';
 
 /// Full Admin Control Center connected directly to Supabase Postgres & RPCs:
 /// - Overview, daily order generation & system settings
@@ -65,8 +67,14 @@ class AdminScreen extends ConsumerWidget {
       );
     }
 
+    final openTicketsCount = adminState.tickets
+        .where((t) => t.status != SupportTicketStatus.resolved)
+        .length;
+    final unreadAlerts = ref
+        .watch(commerceControllerProvider.select((s) => s.unreadNotificationsCount));
+
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: SafeArea(
@@ -76,6 +84,106 @@ class AdminScreen extends ConsumerWidget {
               StitchTopBar(
                 title: 'Admin Panel',
                 isRefreshing: adminState.isLoading || adminState.isMutating,
+                trailing: Stack(
+                  children: [
+                    IconButton(
+                      tooltip: 'Ticket & System Alerts',
+                      onPressed: () {
+                        final notifications =
+                            ref.read(commerceControllerProvider).notifications;
+                        ref
+                            .read(commerceControllerProvider.notifier)
+                            .markNotificationsRead();
+                        showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: AppColors.cardSurface,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(20),
+                            ),
+                          ),
+                          builder: (_) => SafeArea(
+                            top: false,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.all(AppSpacing.screenPadding),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Admin Alerts',
+                                    style: AppTheme.sectionHeading,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  if (notifications.isEmpty)
+                                    Text(
+                                      'No alerts yet. New support tickets appear here immediately.',
+                                      style: AppTheme.caption,
+                                    )
+                                  else
+                                    ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxHeight: 320),
+                                      child: ListView.separated(
+                                        shrinkWrap: true,
+                                        itemCount: notifications.length,
+                                        separatorBuilder: (_, __) =>
+                                            const Divider(height: 1),
+                                        itemBuilder: (_, i) {
+                                          final n = notifications[i];
+                                          return ListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            leading: Icon(
+                                              n.type ==
+                                                      AppNotificationType
+                                                          .supportTicket
+                                                  ? Icons
+                                                      .confirmation_number_outlined
+                                                  : Icons
+                                                      .notifications_active_outlined,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                            title: Text(
+                                              n.title,
+                                              style: AppTheme.body.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            subtitle: Text(
+                                              n.body,
+                                              style: AppTheme.caption,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.notifications_none_rounded,
+                        size: 21,
+                      ),
+                    ),
+                    if (unreadAlerts > 0 || openTicketsCount > 0)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: const BoxDecoration(
+                            color: AppColors.error,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 onBack: () {
                   if (showBackButton) {
                     Navigator.of(context).pop();
@@ -168,12 +276,17 @@ class AdminScreen extends ConsumerWidget {
                   unselectedLabelStyle: AppTheme.caption.copyWith(
                     fontWeight: FontWeight.w500,
                   ),
-                  tabs: const [
-                    Tab(text: 'Overview'),
-                    Tab(text: 'Menu'),
-                    Tab(text: 'Orders & Subs'),
-                    Tab(text: 'Users & Wallet'),
-                    Tab(text: 'Admins'),
+                  tabs: [
+                    const Tab(text: 'Overview'),
+                    const Tab(text: 'Menu'),
+                    const Tab(text: 'Orders & Subs'),
+                    const Tab(text: 'Users & Wallet'),
+                    const Tab(text: 'Admins'),
+                    Tab(
+                      text: openTicketsCount > 0
+                          ? 'Tickets ($openTicketsCount)'
+                          : 'Tickets',
+                    ),
                   ],
                 ),
               ),
@@ -189,6 +302,7 @@ class AdminScreen extends ConsumerWidget {
                       snapshot: adminState.snapshot,
                       currentUserId: session.userId,
                     ),
+                    _SupportTicketsTab(tickets: adminState.tickets),
                   ],
                 ),
               ),
@@ -2029,6 +2143,111 @@ class _StatusBadge extends StatelessWidget {
           fontSize: 10,
         ),
       ),
+    );
+  }
+}
+
+class _SupportTicketsTab extends ConsumerStatefulWidget {
+  const _SupportTicketsTab({required this.tickets});
+
+  final List<SupportTicket> tickets;
+
+  @override
+  ConsumerState<_SupportTicketsTab> createState() => _SupportTicketsTabState();
+}
+
+class _SupportTicketsTabState extends ConsumerState<_SupportTicketsTab> {
+  SupportTicketStatus? _statusFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _statusFilter == null
+        ? widget.tickets
+        : widget.tickets.where((t) => t.status == _statusFilter).toList();
+
+    return Column(
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenPadding,
+            4,
+            AppSpacing.screenPadding,
+            8,
+          ),
+          child: Row(
+            children: [
+              _FilterPill(
+                label: 'All (${widget.tickets.length})',
+                selected: _statusFilter == null,
+                onTap: () => setState(() => _statusFilter = null),
+              ),
+              const SizedBox(width: 8),
+              ...SupportTicketStatus.values.map((st) {
+                final count =
+                    widget.tickets.where((t) => t.status == st).length;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _FilterPill(
+                    label: '${st.displayName} ($count)',
+                    selected: _statusFilter == st,
+                    onTap: () => setState(() => _statusFilter = st),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    'No support tickets in this queue.',
+                    style: AppTheme.caption,
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenPadding,
+                    AppSpacing.xs,
+                    AppSpacing.screenPadding,
+                    AppSpacing.lg,
+                  ),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final ticket = filtered[i];
+                    return StaffSupportTicketCard(
+                      ticket: ticket,
+                      onSupportTap: () async {
+                        final res = await showStaffTicketReplySheet(
+                          context,
+                          ticket: ticket,
+                        );
+                        if (res == null || !mounted) return;
+                        final ok = await ref
+                            .read(adminControllerProvider.notifier)
+                            .updateSupportTicket(
+                              ticketId: ticket.id,
+                              status: res.status,
+                              staffReply: res.reply,
+                            );
+                        if (!context.mounted) return;
+                        if (ok) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '${ticket.ticketCode} updated to ${res.status.displayName}.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }

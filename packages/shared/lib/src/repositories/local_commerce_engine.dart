@@ -26,6 +26,7 @@ class LocalCommerceEngine {
   final List<MealSubscription> _subscriptions = [];
   final List<MealOrder> _orders = [];
   final List<AppNotificationItem> _notifications = [];
+  final List<SupportTicket> _tickets = [];
 
   AppSettings get settings => _settings;
 
@@ -785,6 +786,71 @@ class LocalCommerceEngine {
     return _notifications.where((n) => n.userId == userId).toList();
   }
 
+  Future<SupportTicket> createSupportTicket({
+    required String userId,
+    required String category,
+    required String message,
+  }) async {
+    await _ensureHydrated();
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Please describe your issue before submitting.');
+    }
+    final now = DateTime.now();
+    final code = 'PG-${_seq.toString().padLeft(4, '0')}';
+    final ticket = SupportTicket(
+      id: _nextId('tkt'),
+      ticketCode: code,
+      userId: userId,
+      category: category.trim().isEmpty ? 'Other' : category.trim(),
+      message: trimmed,
+      status: SupportTicketStatus.open,
+      createdAt: now,
+    );
+    _tickets.insert(0, ticket);
+    _notifications.insert(
+      0,
+      AppNotificationItem(
+        id: _nextId('notif'),
+        userId: userId,
+        type: AppNotificationType.supportTicket,
+        title: 'Ticket $code Submitted',
+        body: '${ticket.category}: ${trimmed.length > 100 ? '${trimmed.substring(0, 100)}...' : trimmed}',
+        createdAt: now,
+      ),
+    );
+    await _persist();
+    return ticket;
+  }
+
+  Future<List<SupportTicket>> getSupportTickets(String userId) async {
+    await _ensureHydrated();
+    return _tickets.where((t) => t.userId == userId).toList();
+  }
+
+  List<SupportTicket> get allTickets => List.unmodifiable(_tickets);
+
+  Future<SupportTicket> updateSupportTicket({
+    required String ticketId,
+    required SupportTicketStatus status,
+    String staffReply = '',
+  }) async {
+    await _ensureHydrated();
+    final idx = _tickets.indexWhere((t) => t.id == ticketId);
+    if (idx < 0) throw StateError('Support ticket not found.');
+    final now = DateTime.now();
+    final existing = _tickets[idx];
+    final updated = existing.copyWith(
+      status: status,
+      staffReply: staffReply.trim().isNotEmpty ? staffReply.trim() : existing.staffReply,
+      updatedAt: now,
+      resolvedAt: status == SupportTicketStatus.resolved ? now : existing.resolvedAt,
+    );
+    _tickets[idx] = updated;
+    await _persist();
+    return updated;
+  }
+
   Future<void> markAllNotificationsRead(String userId) async {
     await _ensureHydrated();
     for (var i = 0; i < _notifications.length; i++) {
@@ -957,4 +1023,22 @@ class LocalOrderRepository implements OrderRepository {
 
   Future<MealOrder> markOrderDelivered({required String orderId}) =>
       _engine.markOrderDelivered(orderId: orderId);
+
+  @override
+  Future<SupportTicket> createSupportTicket({
+    required String userId,
+    required String category,
+    required String message,
+  }) =>
+      _engine.createSupportTicket(
+        userId: userId,
+        category: category,
+        message: message,
+      );
+
+  @override
+  Future<List<SupportTicket>> fetchMySupportTickets({
+    required String userId,
+  }) =>
+      _engine.getSupportTickets(userId);
 }

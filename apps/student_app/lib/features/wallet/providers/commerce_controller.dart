@@ -18,6 +18,7 @@ class CommerceState {
     this.subscriptions = const [],
     this.orders = const [],
     this.notifications = const [],
+    this.tickets = const [],
     this.settings = const AppSettings(),
     this.errorMessage,
   });
@@ -30,6 +31,7 @@ class CommerceState {
   final List<MealSubscription> subscriptions;
   final List<MealOrder> orders;
   final List<AppNotificationItem> notifications;
+  final List<SupportTicket> tickets;
   final AppSettings settings;
   final String? errorMessage;
 
@@ -111,6 +113,7 @@ class CommerceState {
     List<MealSubscription>? subscriptions,
     List<MealOrder>? orders,
     List<AppNotificationItem>? notifications,
+    List<SupportTicket>? tickets,
     AppSettings? settings,
     String? errorMessage,
     bool clearError = false,
@@ -124,6 +127,7 @@ class CommerceState {
       subscriptions: subscriptions ?? this.subscriptions,
       orders: orders ?? this.orders,
       notifications: notifications ?? this.notifications,
+      tickets: tickets ?? this.tickets,
       settings: settings ?? this.settings,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -156,6 +160,7 @@ class CommerceController extends StateNotifier<CommerceState> {
         orderRepo.fetchOrders(userId: uid),
         walletRepo.fetchNotifications(userId: uid),
         orderRepo.fetchSettings(),
+        orderRepo.fetchMySupportTickets(userId: uid).catchError((_) => const <SupportTicket>[]),
       ]);
 
       state = state.copyWith(
@@ -167,6 +172,7 @@ class CommerceController extends StateNotifier<CommerceState> {
         orders: results[4] as List<MealOrder>,
         notifications: results[5] as List<AppNotificationItem>,
         settings: results[6] as AppSettings,
+        tickets: results[7] as List<SupportTicket>,
       );
     } catch (e) {
       state = state.copyWith(
@@ -305,6 +311,26 @@ class CommerceController extends StateNotifier<CommerceState> {
       notifications:
           state.notifications.map((n) => n.copyWith(isRead: true)).toList(),
     );
+  }
+
+  Future<SupportTicket?> createSupportTicket({
+    required String category,
+    required String message,
+  }) async {
+    state = state.copyWith(isMutating: true, clearError: true);
+    try {
+      final ticket = await _ref.read(orderRepositoryProvider).createSupportTicket(
+            userId: _userId,
+            category: category,
+            message: message,
+          );
+      await refreshAll();
+      state = state.copyWith(isMutating: false);
+      return ticket;
+    } catch (e) {
+      state = state.copyWith(isMutating: false, errorMessage: _clean(e));
+      return null;
+    }
   }
 
   Future<bool> _runMutation(Future<dynamic> Function() action) async {

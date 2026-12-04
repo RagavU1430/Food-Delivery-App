@@ -242,6 +242,22 @@ class _TestAdminRepository implements AdminRepository {
       ),
     );
   }
+
+  @override
+  Future<List<SupportTicket>> fetchSupportTickets() async =>
+      List.of(_engine.allTickets);
+
+  @override
+  Future<SupportTicket> updateSupportTicket({
+    required String ticketId,
+    required SupportTicketStatus status,
+    String staffReply = '',
+  }) =>
+      _engine.updateSupportTicket(
+        ticketId: ticketId,
+        status: status,
+        staffReply: staffReply,
+      );
 }
 
 List<Override> _testOverrides() {
@@ -935,5 +951,78 @@ void main() {
     );
     expect(find.text('Mess Support'), findsOneWidget);
     expect(find.text('+919876501234'), findsNWidgets(2));
+  });
+
+  testWidgets(
+      'Customer raises long support ticket, notifies immediately, and Admin/Staff resolves it',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const MainShellScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MainShellScreen)),
+    );
+
+    final longMessage = List.filled(25, 'Breakfast dosa was cold and delayed. ').join();
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Raise Support Ticket'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).last,
+    );
+    await tester.drag(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).last,
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Raise Support Ticket'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Raise Support Ticket'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), longMessage);
+    await tester.ensureVisible(find.text('Submit Ticket'));
+    await tester.tap(find.text('Submit Ticket'));
+    await tester.pumpAndSettle();
+
+    final commerce = container.read(commerceControllerProvider);
+    expect(commerce.tickets.length, 1);
+    expect(commerce.tickets.first.message, longMessage.trim());
+    expect(
+      commerce.notifications.any((n) => n.type == AppNotificationType.supportTicket),
+      isTrue,
+    );
+
+    // Admin/Staff resolves the ticket
+    await tester.runAsync(() async {
+      await container.read(adminControllerProvider.notifier).refresh();
+      final ok = await container.read(adminControllerProvider.notifier).updateSupportTicket(
+            ticketId: commerce.tickets.first.id,
+            status: SupportTicketStatus.resolved,
+            staffReply: 'Hot replacement sent and ₹60 refunded.',
+          );
+      expect(ok, isTrue);
+    });
+    expect(
+      container.read(adminControllerProvider).tickets.first.status,
+      SupportTicketStatus.resolved,
+    );
   });
 }

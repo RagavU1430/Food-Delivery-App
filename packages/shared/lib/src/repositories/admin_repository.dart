@@ -74,4 +74,12 @@ abstract class AdminRepository {
     required int maxTopUp,
     required String supportPhone,
   });
+
+  Future<List<SupportTicket>> fetchSupportTickets();
+
+  Future<SupportTicket> updateSupportTicket({
+    required String ticketId,
+    required SupportTicketStatus status,
+    String staffReply = '',
+  });
 }

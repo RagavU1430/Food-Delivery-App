@@ -83,4 +83,12 @@ abstract class OrderRepository {
     required String reason,
     DateTime? nowOverride,
   });
+
+  Future<SupportTicket> createSupportTicket({
+    required String userId,
+    required String category,
+    required String message,
+  });
+
+  Future<List<SupportTicket>> fetchMySupportTickets({required String userId});
 }

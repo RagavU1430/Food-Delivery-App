@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_animations.dart';
 import '../../../widgets/brand_widgets.dart';
+import '../../admin/widgets/support_ticket_card.dart';
 import '../../auth/providers/auth_controller.dart';
 
 enum _DeliveryFilter { upcoming, dispatched, delivered, all }
@@ -22,10 +23,12 @@ class DeliveryScreen extends ConsumerStatefulWidget {
 
 class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
   _DeliveryFilter _filter = _DeliveryFilter.upcoming;
+  bool _showTickets = false;
   bool _isLoading = true;
   String? _updatingOrderId;
   String? _error;
   List<AdminOrderView> _orders = const [];
+  List<SupportTicket> _tickets = const [];
 
   @override
   void initState() {
@@ -39,10 +42,15 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
       _error = null;
     });
     try {
-      final list = await ref.read(adminRepositoryProvider).fetchDeliveryOrders();
+      final repo = ref.read(adminRepositoryProvider);
+      final results = await Future.wait([
+        repo.fetchDeliveryOrders(),
+        repo.fetchSupportTickets().catchError((_) => const <SupportTicket>[]),
+      ]);
       if (!mounted) return;
       setState(() {
-        _orders = list;
+        _orders = results[0] as List<AdminOrderView>;
+        _tickets = results[1] as List<SupportTicket>;
         _isLoading = false;
       });
     } catch (e) {
@@ -173,6 +181,78 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
                 color: AppColors.textPrimary,
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                10,
+                AppSpacing.screenPadding,
+                4,
+              ),
+              child: Row(
+                children: [
+                  _FilterChip(
+                    label: 'Deliveries',
+                    selected: !_showTickets,
+                    onTap: () => setState(() => _showTickets = false),
+                  ),
+                  const SizedBox(width: 8),
+                  _FilterChip(
+                    label:
+                        'Support Tickets (${_tickets.where((t) => t.status != SupportTicketStatus.resolved).length})',
+                    selected: _showTickets,
+                    onTap: () => setState(() => _showTickets = true),
+                  ),
+                ],
+              ),
+            ),
+            if (_showTickets)
+              Expanded(
+                child: _tickets.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No customer support tickets yet.',
+                          style: AppTheme.caption,
+                        ),
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.primaryDark,
+                        onRefresh: _loadOrders,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                          itemCount: _tickets.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (_, i) {
+                            final ticket = _tickets[i];
+                            return StaffSupportTicketCard(
+                              ticket: ticket,
+                              onSupportTap: () async {
+                                final res = await showStaffTicketReplySheet(
+                                  context,
+                                  ticket: ticket,
+                                );
+                                if (res == null || !mounted) return;
+                                final updated = await ref
+                                    .read(adminRepositoryProvider)
+                                    .updateSupportTicket(
+                                      ticketId: ticket.id,
+                                      status: res.status,
+                                      staffReply: res.reply,
+                                    );
+                                if (!mounted) return;
+                                setState(() {
+                                  _tickets = _tickets
+                                      .map((t) =>
+                                          t.id == ticket.id ? updated : t)
+                                      .toList();
+                                });
+                              },
+                            );
+                          },
+                        ),
+                      ),
+              )
+            else ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.screenPadding,
@@ -309,6 +389,7 @@ class _DeliveryScreenState extends ConsumerState<DeliveryScreen> {
                               ),
               ),
             ),
+            ],
           ],
         ),
       ),

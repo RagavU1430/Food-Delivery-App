@@ -301,7 +301,8 @@ enum AppNotificationType {
   dailyDeduction('daily_deduction'),
   lowBalance('low_balance'),
   insufficientBalance('insufficient_balance'),
-  orderCancelled('order_cancelled');
+  orderCancelled('order_cancelled'),
+  supportTicket('support_ticket');
 
   const AppNotificationType(this.dbValue);
   final String dbValue;
@@ -430,4 +431,117 @@ String _dateOnly(DateTime d) {
   final m = d.month.toString().padLeft(2, '0');
   final day = d.day.toString().padLeft(2, '0');
   return '$y-$m-$day';
+}
+
+enum SupportTicketStatus {
+  open('Open', 'open'),
+  inProgress('In Progress', 'in_progress'),
+  resolved('Resolved', 'resolved');
+
+  const SupportTicketStatus(this.displayName, this.dbValue);
+  final String displayName;
+  final String dbValue;
+
+  static SupportTicketStatus fromString(String? value) {
+    return SupportTicketStatus.values.firstWhere(
+      (s) => s.dbValue == value || s.name == value,
+      orElse: () => SupportTicketStatus.open,
+    );
+  }
+}
+
+class SupportTicket {
+  const SupportTicket({
+    required this.id,
+    required this.ticketCode,
+    required this.userId,
+    required this.category,
+    required this.message,
+    required this.status,
+    required this.createdAt,
+    this.userName = 'Student',
+    this.userPhone = '',
+    this.staffReply = '',
+    this.handlerName = '',
+    this.updatedAt,
+    this.resolvedAt,
+  });
+
+  final String id;
+  final String ticketCode;
+  final String userId;
+  final String category;
+  final String message;
+  final SupportTicketStatus status;
+  final DateTime createdAt;
+  final String userName;
+  final String userPhone;
+  final String staffReply;
+  final String handlerName;
+  final DateTime? updatedAt;
+  final DateTime? resolvedAt;
+
+  SupportTicket copyWith({
+    SupportTicketStatus? status,
+    String? staffReply,
+    String? handlerName,
+    DateTime? updatedAt,
+    DateTime? resolvedAt,
+  }) {
+    return SupportTicket(
+      id: id,
+      ticketCode: ticketCode,
+      userId: userId,
+      category: category,
+      message: message,
+      status: status ?? this.status,
+      createdAt: createdAt,
+      userName: userName,
+      userPhone: userPhone,
+      staffReply: staffReply ?? this.staffReply,
+      handlerName: handlerName ?? this.handlerName,
+      updatedAt: updatedAt ?? this.updatedAt,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+    );
+  }
+
+  factory SupportTicket.fromJson(Map<String, dynamic> json) {
+    return SupportTicket(
+      id: json['id'] as String,
+      ticketCode: (json['ticket_code'] as String?) ?? 'PG-TKT',
+      userId: (json['user_id'] as String?) ?? '',
+      category: (json['category'] as String?) ?? 'Other',
+      message: (json['message'] as String?) ?? '',
+      status: SupportTicketStatus.fromString(json['status'] as String?),
+      createdAt: DateTime.parse(json['created_at'] as String),
+      userName: (json['user_name'] as String?) ?? 'Student',
+      userPhone: (json['user_phone'] as String?) ?? '',
+      staffReply: (json['staff_reply'] as String?) ?? '',
+      handlerName: (json['handler_name'] as String?) ?? '',
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at'] as String)
+          : null,
+      resolvedAt: json['resolved_at'] != null
+          ? DateTime.tryParse(json['resolved_at'] as String)
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'ticket_code': ticketCode,
+      'user_id': userId,
+      'category': category,
+      'message': message,
+      'status': status.dbValue,
+      'created_at': createdAt.toIso8601String(),
+      'user_name': userName,
+      'user_phone': userPhone,
+      'staff_reply': staffReply,
+      'handler_name': handlerName,
+      if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
+      if (resolvedAt != null) 'resolved_at': resolvedAt!.toIso8601String(),
+    };
+  }
 }

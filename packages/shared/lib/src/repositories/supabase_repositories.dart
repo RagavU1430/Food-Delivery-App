@@ -553,6 +553,38 @@ class SupabaseOrderRepository implements OrderRepository {
         .map((e) => MealOrder.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
+
+  @override
+  Future<SupportTicket> createSupportTicket({
+    required String userId,
+    required String category,
+    required String message,
+  }) async {
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_create_support_ticket',
+      params: {
+        'p_token': token,
+        'p_category': category,
+        'p_message': message,
+      },
+    );
+    return SupportTicket.fromJson(Map<String, dynamic>.from(row as Map));
+  }
+
+  @override
+  Future<List<SupportTicket>> fetchMySupportTickets({
+    required String userId,
+  }) async {
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_fetch_my_support_tickets',
+      params: {'p_token': token},
+    );
+    return (rows as List<dynamic>? ?? const [])
+        .map((r) => SupportTicket.fromJson(Map<String, dynamic>.from(r as Map)))
+        .toList();
+  }
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -869,5 +901,36 @@ class SupabaseAdminRepository implements AdminRepository {
         'p_support_phone': supportPhone,
       },
     );
+  }
+
+  @override
+  Future<List<SupportTicket>> fetchSupportTickets() async {
+    final token = await _requireToken();
+    final rows = await _client.rpc(
+      'app_staff_fetch_support_tickets',
+      params: {'p_token': token},
+    );
+    return (rows as List<dynamic>? ?? const [])
+        .map((r) => SupportTicket.fromJson(Map<String, dynamic>.from(r as Map)))
+        .toList();
+  }
+
+  @override
+  Future<SupportTicket> updateSupportTicket({
+    required String ticketId,
+    required SupportTicketStatus status,
+    String staffReply = '',
+  }) async {
+    final token = await _requireToken();
+    final row = await _client.rpc(
+      'app_staff_update_support_ticket',
+      params: {
+        'p_token': token,
+        'p_ticket_id': ticketId,
+        'p_status': status.dbValue,
+        'p_staff_reply': staffReply,
+      },
+    );
+    return SupportTicket.fromJson(Map<String, dynamic>.from(row as Map));
   }
 }
