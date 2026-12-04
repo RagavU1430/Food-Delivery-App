@@ -32,7 +32,10 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
   final _pg = TextEditingController();
   final _street = TextEditingController();
   final _area = TextEditingController();
+  final _landmark = TextEditingController();
   final _pincode = TextEditingController();
+  AddressLabel _label = AddressLabel.pg;
+  bool _setAsDefault = true;
 
   @override
   void dispose() {
@@ -40,6 +43,7 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
     _pg.dispose();
     _street.dispose();
     _area.dispose();
+    _landmark.dispose();
     _pincode.dispose();
     super.dispose();
   }
@@ -49,17 +53,19 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
     final session = ref.read(authControllerProvider).session;
     final userId = session.userId;
     if (userId == null) return;
+    final landmarkText = _landmark.text.trim();
     await ref.read(authControllerProvider.notifier).saveAddress(
           DeliveryAddress(
             id: '',
             userId: userId,
-            label: AddressLabel.pg,
+            label: _label,
             pgName: _pg.text.trim(),
             roomNo: _room.text.trim(),
             street: _street.text.trim(),
             area: _area.text.trim(),
+            landmark: landmarkText.isEmpty ? null : landmarkText,
             pincode: _pincode.text.trim(),
-            isDefault: true,
+            isDefault: _setAsDefault || session.addresses.isEmpty,
           ),
         );
     if (mounted && ref.read(authControllerProvider).errorMessage == null) {
@@ -69,7 +75,9 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isBusy = ref.watch(authControllerProvider).isBusy;
+    final authState = ref.watch(authControllerProvider);
+    final isBusy = authState.isBusy;
+    final hasAddresses = authState.session.addresses.isNotEmpty;
     return SafeArea(
       top: false,
       child: Padding(
@@ -86,17 +94,49 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Add your PG address', style: AppTheme.sectionHeading),
+                Text(
+                  hasAddresses ? 'Add another address' : 'Add your PG address',
+                  style: AppTheme.sectionHeading,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   'We use this only to route your meal deliveries.',
                   style: AppTheme.body.copyWith(color: AppColors.textSecondary),
                 ),
-                const SizedBox(height: 16),
-                _AddressField(controller: _room, label: 'Room number'),
-                _AddressField(controller: _pg, label: 'PG or hostel name'),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: AddressLabel.values.map((lbl) {
+                    return ChoiceChip(
+                      label: Text(lbl.displayName),
+                      selected: _label == lbl,
+                      onSelected: (_) => setState(() => _label = lbl),
+                      selectedColor: AppColors.primary,
+                      backgroundColor: AppColors.surfaceAlt,
+                      checkmarkColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
+                      labelStyle: AppTheme.caption.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                _AddressField(controller: _room, label: 'Room / Flat number'),
+                _AddressField(
+                  controller: _pg,
+                  label: _label == AddressLabel.pg
+                      ? 'PG or hostel name'
+                      : 'Building / House name',
+                ),
                 _AddressField(controller: _street, label: 'Street and area'),
                 _AddressField(controller: _area, label: 'Locality'),
+                _AddressField(
+                  controller: _landmark,
+                  label: 'Landmark (optional)',
+                  validator: (_) => null,
+                ),
                 _AddressField(
                   controller: _pincode,
                   label: 'Pincode',
@@ -105,6 +145,18 @@ class _AddressSetupSheetState extends ConsumerState<_AddressSetupSheet> {
                       ? null
                       : 'Enter a 6-digit pincode',
                 ),
+                if (hasAddresses)
+                  CheckboxListTile(
+                    value: _setAsDefault,
+                    onChanged: (v) => setState(() => _setAsDefault = v ?? true),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: AppColors.primaryDark,
+                    title: Text(
+                      'Set as default delivery address',
+                      style: AppTheme.body,
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 PrimaryButton(
                   label: 'Save address',

@@ -560,50 +560,92 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   ) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.cardSurface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(AppSpacing.screenPadding),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Delivering to', style: AppTheme.sectionHeading),
-              const SizedBox(height: 12),
-              if (addresses.isEmpty)
-                Text(
-                  'No saved addresses yet.',
-                  style: AppTheme.body.copyWith(color: AppColors.textSecondary),
-                )
-              else
-                ...addresses.map(
-                  (addr) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      addr.isDefault
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: addr.isDefault
-                          ? AppColors.primaryDark
-                          : AppColors.textSecondary,
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Delivering to', style: AppTheme.sectionHeading),
+                const SizedBox(height: 12),
+                if (addresses.isEmpty)
+                  Text(
+                    'No saved addresses yet.',
+                    style:
+                        AppTheme.body.copyWith(color: AppColors.textSecondary),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(ctx).size.height * 0.45,
                     ),
-                    title: Text(
-                      '${addr.label.displayName} · ${addr.shortSummary}',
-                      style: AppTheme.cardTitle,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: addresses
+                            .map(
+                              (addr) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  addr.isDefault
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  color: addr.isDefault
+                                      ? AppColors.primaryDark
+                                      : AppColors.textSecondary,
+                                ),
+                                title: Text(
+                                  '${addr.label.displayName} · ${addr.shortSummary}',
+                                  style: AppTheme.cardTitle,
+                                ),
+                                subtitle: Text(
+                                  addr.fullFormatted,
+                                  style: AppTheme.caption,
+                                ),
+                                onTap: () {
+                                  ref
+                                      .read(authControllerProvider.notifier)
+                                      .setDefaultAddress(addr.id);
+                                  Navigator.of(ctx).pop();
+                                },
+                              ),
+                            )
+                            .toList(),
+                      ),
                     ),
-                    subtitle: Text(addr.fullFormatted, style: AppTheme.caption),
-                    onTap: () {
-                      ref
-                          .read(authControllerProvider.notifier)
-                          .setDefaultAddress(addr.id);
-                      Navigator.of(ctx).pop();
-                    },
+                  ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    showAddressSetupSheet(context, ref);
+                  },
+                  icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                  label: Text(
+                    addresses.isEmpty
+                        ? 'Add delivery address'
+                        : 'Add another address',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryDark,
+                    side: const BorderSide(color: AppColors.primaryFixed),
+                    backgroundColor: AppColors.primaryTint,
+                    minimumSize: const Size(double.infinity, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         );
       },

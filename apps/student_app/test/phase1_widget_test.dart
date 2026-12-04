@@ -1025,4 +1025,85 @@ void main() {
       SupportTicketStatus.resolved,
     );
   });
+
+  testWidgets('User can add another delivery address from Menu address picker',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pg_food_mock_session_v1': jsonEncode({
+        'phone': '+919876543210',
+        'profile': {
+          'id': 'demo-user-001',
+          'name': 'Ragav M',
+          'phone': '+919876543210',
+          'email': 'ragav@college.edu',
+          'role': 'customer',
+          'is_active': true,
+        },
+        'addresses': [
+          {
+            'id': 'addr-1',
+            'user_id': 'demo-user-001',
+            'label': 'PG',
+            'pg_name': 'Hostel Block B',
+            'room_no': '304',
+            'street': 'Campus Road',
+            'area': 'Pilani',
+            'pincode': '333031',
+            'is_default': true,
+          },
+        ],
+      }),
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _testOverrides(),
+        child: Consumer(
+          builder: (context, ref, _) {
+            return MaterialApp.router(
+              theme: AppTheme.lightTheme,
+              routerConfig: ref.watch(appRouterProvider),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MainShellScreen)),
+    );
+    expect(container.read(authControllerProvider).session.addresses.length, 1);
+
+    // Open "Delivering to" address picker -> tap "Add another address"
+    await tester.tap(find.textContaining('Hostel Block B, Room 304').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add another address'), findsOneWidget);
+    await tester.tap(find.text('Add another address'));
+    await tester.pumpAndSettle();
+
+    // Select Home label and enter second address fields
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Home'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '12B');
+    await tester.enterText(fields.at(1), 'Lakshmi Residency');
+    await tester.enterText(fields.at(2), '4th Cross Road');
+    await tester.enterText(fields.at(3), 'HSR Layout');
+    await tester.enterText(fields.at(4), 'Near BDA Complex');
+    await tester.enterText(fields.at(5), '560102');
+
+    await tester.ensureVisible(find.text('Save address'));
+    await tester.tap(find.text('Save address'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final updatedSession = container.read(authControllerProvider).session;
+    expect(updatedSession.addresses.length, 2);
+    expect(updatedSession.defaultAddress?.pgName, 'Lakshmi Residency');
+    expect(updatedSession.defaultAddress?.label, AddressLabel.home);
+  });
 }

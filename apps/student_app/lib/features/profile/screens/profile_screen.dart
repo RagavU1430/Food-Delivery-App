@@ -597,6 +597,27 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
+                      if (session.addresses.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        OutlinedButton.icon(
+                          onPressed: () => showAddressSetupSheet(context, ref),
+                          icon: const Icon(
+                            Icons.add_location_alt_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Add another address'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryDark,
+                            side:
+                                const BorderSide(color: AppColors.primaryFixed),
+                            backgroundColor: AppColors.primaryTint,
+                            minimumSize: const Size(double.infinity, 40),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
