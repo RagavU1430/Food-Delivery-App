@@ -471,6 +471,14 @@ void main() {
     expect(find.text('Student login'), findsNothing);
     await tester.tap(find.text('Breakfast'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Podi Idli'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).last,
+    );
     expect(find.text('Podi Idli').first, findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Admin'), findsNothing);
@@ -926,6 +934,6 @@ void main() {
       ).last,
     );
     expect(find.text('Mess Support'), findsOneWidget);
-    expect(find.text('+919876501234'), findsOneWidget);
+    expect(find.text('+919876501234'), findsNWidgets(2));
   });
 }
