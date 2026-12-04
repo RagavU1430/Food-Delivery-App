@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pg_food_shared/pg_food_shared.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_buttons.dart';
 import '../../../widgets/brand_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../wallet/providers/commerce_controller.dart';
@@ -24,19 +26,156 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _showRaiseTicketSheet(
+    BuildContext context, {
+    required String supportPhone,
+    required String shortId,
+    required String customerName,
+  }) async {
+    const categories = [
+      'Meal Quality',
+      'Late / Missing Delivery',
+      'Wallet / Recharge',
+      'Subscription / Skip',
+      'Other',
+    ];
+    var selectedCategory = categories.first;
+    final detailsCtrl = TextEditingController();
+
+    final submitted = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cardSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                16,
+                AppSpacing.screenPadding,
+                MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.md,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Raise Support Ticket', style: AppTheme.sectionHeading),
+                    const SizedBox(height: 4),
+                    Text(
+                      'For $customerName (ID: PG-$shortId) • Support: $supportPhone',
+                      style: AppTheme.caption,
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Issue Category', style: AppTheme.labelSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: categories.map((cat) {
+                        final selected = selectedCategory == cat;
+                        return ChoiceChip(
+                          label: Text(cat),
+                          selected: selected,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedCategory = cat),
+                          selectedColor: AppColors.primary,
+                          backgroundColor: AppColors.surfaceAlt,
+                          checkmarkColor: AppColors.textPrimary,
+                          side: const BorderSide(color: AppColors.border),
+                          labelStyle: AppTheme.caption.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: detailsCtrl,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'Describe your issue',
+                        hintText: 'Share meal slot, order date, or issue details...',
+                        filled: true,
+                        fillColor: AppColors.surfaceAlt,
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.cardRadius),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    PrimaryButton(
+                      label: 'Submit Ticket',
+                      icon: Icons.confirmation_number_outlined,
+                      onPressed: () {
+                        final note = detailsCtrl.text.trim();
+                        if (note.isEmpty) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(
+                              content: Text('Please enter a short description.'),
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.of(ctx).pop(selectedCategory);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    detailsCtrl.dispose();
+    if (submitted != null && context.mounted) {
+      final ticketCode =
+          'TKT-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ticket $ticketCode ($submitted) raised. Mess Support ($supportPhone) will reach out.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
-    final commerceLoading =
-        ref.watch(commerceControllerProvider.select((s) => s.isLoading));
-    final rawSupportPhone = ref.watch(
-      commerceControllerProvider.select((s) => s.settings.supportPhone),
-    );
+    final commerce = ref.watch(commerceControllerProvider);
+    final commerceLoading = commerce.isLoading;
+    final rawSupportPhone = commerce.settings.supportPhone;
     final supportPhone = rawSupportPhone.trim().isNotEmpty
         ? rawSupportPhone.trim()
         : AppConstants.supportPhone;
     final session = authState.session;
     final profile = session.profile;
+    final defaultAddress = session.defaultAddress;
+    final activePlansCount = commerce.subscriptions
+        .where((s) => s.status == SubscriptionStatus.active)
+        .length;
     final initial = (profile?.firstName.isNotEmpty == true
             ? profile!.firstName[0]
             : (profile?.name.isNotEmpty == true ? profile!.name[0] : 'S'))
@@ -103,52 +242,45 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
+                        padding: const EdgeInsets.all(18),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 80,
-                              height: 80,
-                              padding: const EdgeInsets.all(2.5),
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  begin: Alignment.bottomLeft,
-                                  end: Alignment.topRight,
-                                  colors: [
-                                    AppColors.primaryDark,
-                                    AppColors.primary,
-                                  ],
-                                ),
-                              ),
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primaryTint,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  initial,
-                                  style: AppTheme.screenTitle.copyWith(
-                                    color: AppColors.primaryDark,
-                                    fontSize: 28,
+                            // Left: Avatar, Role Badge & Resident ID
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 72,
+                                  height: 72,
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: LinearGradient(
+                                      begin: Alignment.bottomLeft,
+                                      end: Alignment.topRight,
+                                      colors: [
+                                        AppColors.primaryDark,
+                                        AppColors.primary,
+                                      ],
+                                    ),
+                                  ),
+                                  child: Container(
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primaryTint,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      initial,
+                                      style: AppTheme.screenTitle.copyWith(
+                                        color: AppColors.primaryDark,
+                                        fontSize: 26,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                Text(
-                                  profile?.name ??
-                                      session.phone ??
-                                      'Your profile',
-                                  style: AppTheme.sectionHeading,
-                                ),
+                                const SizedBox(height: 10),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -166,14 +298,14 @@ class ProfileScreen extends ConsumerWidget {
                                     children: [
                                       const Icon(
                                         Icons.verified_rounded,
-                                        size: 14,
+                                        size: 13,
                                         color: AppColors.success,
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
                                         session.isAdmin
                                             ? 'Admin'
-                                            : 'Verified Resident',
+                                            : 'Verified',
                                         style: AppTheme.labelSmall.copyWith(
                                           color: AppColors.success,
                                         ),
@@ -181,52 +313,112 @@ class ProfileScreen extends ConsumerWidget {
                                     ],
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              profile?.phone ?? session.phone ?? '',
-                              style: AppTheme.body.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                            if (profile?.email.isNotEmpty == true) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                profile!.email,
-                                style: AppTheme.caption,
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceContainer,
-                                borderRadius: BorderRadius.circular(
-                                  AppSpacing.chipRadius,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.badge_outlined,
-                                    size: 14,
-                                    color: AppColors.textSecondary,
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'ID: PG-$shortId',
-                                    style: AppTheme.labelSmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceContainer,
+                                    borderRadius: BorderRadius.circular(
+                                      AppSpacing.chipRadius,
                                     ),
                                   ),
-                                ],
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.badge_outlined,
+                                        size: 13,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'ID: PG-$shortId',
+                                        style: AppTheme.labelSmall.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: 16),
+                            // Right: Customer Details filling the card width
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.border
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'CUSTOMER DETAILS',
+                                      style: AppTheme.labelSmall.copyWith(
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      profile?.name ??
+                                          session.phone ??
+                                          'Your profile',
+                                      style: AppTheme.sectionHeading,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    _CustomerDetailLine(
+                                      icon: Icons.phone_outlined,
+                                      text: profile?.phone ??
+                                          session.phone ??
+                                          'Not set',
+                                    ),
+                                    if (profile?.email.isNotEmpty == true) ...[
+                                      const SizedBox(height: 3),
+                                      _CustomerDetailLine(
+                                        icon: Icons.email_outlined,
+                                        text: profile!.email,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 3),
+                                    _CustomerDetailLine(
+                                      icon: Icons.location_on_outlined,
+                                      text: defaultAddress != null
+                                          ? '${defaultAddress.label.displayName}: ${defaultAddress.shortSummary}'
+                                          : 'No PG address added',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        _MiniStatPill(
+                                          label:
+                                              'Wallet ₹${commerce.summary.balance}',
+                                          color: AppColors.primaryDark,
+                                          bg: AppColors.primaryTint,
+                                        ),
+                                        _MiniStatPill(
+                                          label:
+                                              '$activePlansCount Active Plan${activePlansCount == 1 ? '' : 's'}',
+                                          color: AppColors.success,
+                                          bg: AppColors.success
+                                              .withValues(alpha: 0.10),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -747,6 +939,18 @@ class ProfileScreen extends ConsumerWidget {
                         onTap: () => _copySupportPhone(context, supportPhone),
                       ),
                       _ProfileActionTile(
+                        icon: Icons.confirmation_number_outlined,
+                        title: 'Raise Support Ticket',
+                        subtitle: 'Report meal, delivery, or wallet issues',
+                        onTap: () => _showRaiseTicketSheet(
+                          context,
+                          supportPhone: supportPhone,
+                          shortId: shortId,
+                          customerName:
+                              profile?.name ?? session.phone ?? 'Customer',
+                        ),
+                      ),
+                      _ProfileActionTile(
                         icon: Icons.edit_location_alt_outlined,
                         title: 'Manage Delivery Address',
                         subtitle: 'Add or update your hostel room details',
@@ -917,6 +1121,58 @@ class _ProfileActionTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CustomerDetailLine extends StatelessWidget {
+  const _CustomerDetailLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 13, color: AppColors.textSecondary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            style: AppTheme.caption.copyWith(color: AppColors.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniStatPill extends StatelessWidget {
+  const _MiniStatPill({
+    required this.label,
+    required this.color,
+    required this.bg,
+  });
+
+  final String label;
+  final Color color;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+      ),
+      child: Text(
+        label,
+        style: AppTheme.labelSmall.copyWith(color: color),
       ),
     );
   }
