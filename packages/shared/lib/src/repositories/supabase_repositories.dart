@@ -569,7 +569,17 @@ class SupabaseOrderRepository implements OrderRepository {
         'p_message': message,
       },
     );
-    return SupportTicket.fromJson(Map<String, dynamic>.from(row as Map));
+    final ticket = SupportTicket.fromJson(Map<String, dynamic>.from(row as Map));
+    try {
+      await _client.functions.invoke(
+        'send-support-ticket-email',
+        body: {'ticket_id': ticket.id},
+      );
+    } catch (_) {
+      // Ticket is already saved and Admin/Staff are notified in-app;
+      // do not fail ticket submission if email delivery is unavailable.
+    }
+    return ticket;
   }
 
   @override

@@ -29,7 +29,7 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _showRaiseTicketSheet(
     BuildContext context,
     WidgetRef ref, {
-    required String supportPhone,
+    required bool hasEmail,
     required String shortId,
     required String customerName,
   }) async {
@@ -50,7 +50,9 @@ class ProfileScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Ticket ${created.ticketCode} (${created.category}) sent! Admin & Staff notified ($supportPhone).',
+            hasEmail
+                ? 'Ticket ${created.ticketCode} (${created.category}) sent! Admin & Staff notified, and a copy was mailed to your email.'
+                : 'Ticket ${created.ticketCode} (${created.category}) sent! Admin & Staff notified.',
           ),
         ),
       );
@@ -841,7 +843,8 @@ class ProfileScreen extends ConsumerWidget {
                         onTap: () => _showRaiseTicketSheet(
                           context,
                           ref,
-                          supportPhone: supportPhone,
+                          hasEmail:
+                              (profile?.email ?? '').trim().contains('@'),
                           shortId: shortId,
                           customerName:
                               profile?.name ?? session.phone ?? 'Customer',
