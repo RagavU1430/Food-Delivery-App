@@ -18,57 +18,79 @@ class AppSpacing {
   static const double iconSize = 24;
 }
 
-/// Stitch "PG Food" Material 3 light theme using Google Fonts Outfit.
+/// Stitch "PG Food" Material 3 light theme using Google Fonts Alata & Instrument Sans.
 class AppTheme {
   const AppTheme._();
 
-  static TextStyle get screenTitle => GoogleFonts.outfit(
+  static TextStyle get screenTitle => GoogleFonts.alata(
         fontSize: 24,
         fontWeight: FontWeight.w700,
         color: AppColors.textPrimary,
-        height: 1.25,
-        letterSpacing: -0.3,
+        height: 1.33,
+        letterSpacing: -0.48,
       );
 
-  static TextStyle get sectionHeading => GoogleFonts.outfit(
+  static TextStyle get sectionHeading => GoogleFonts.alata(
         fontSize: 18,
         fontWeight: FontWeight.w600,
         color: AppColors.textPrimary,
-        height: 1.3,
-        letterSpacing: -0.15,
+        height: 1.33,
+        letterSpacing: -0.18,
       );
 
-  static TextStyle get cardTitle => GoogleFonts.outfit(
+  static TextStyle get cardTitle => GoogleFonts.alata(
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: AppColors.textPrimary,
-        height: 1.35,
+        height: 1.375,
       );
 
-  static TextStyle get body => GoogleFonts.outfit(
+  static TextStyle get bodyLarge => GoogleFonts.instrumentSans(
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        color: AppColors.textPrimary,
+        height: 1.5,
+      );
+
+  static TextStyle get body => GoogleFonts.instrumentSans(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: AppColors.textPrimary,
-        height: 1.45,
+        height: 1.43,
       );
 
-  static TextStyle get caption => GoogleFonts.outfit(
+  static TextStyle get caption => GoogleFonts.instrumentSans(
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: AppColors.textSecondary,
-        height: 1.35,
+        height: 1.33,
       );
 
-  static TextStyle get labelSmall => GoogleFonts.outfit(
+  static TextStyle get labelLarge => GoogleFonts.instrumentSans(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        height: 1.29,
+        letterSpacing: 0.14,
+      );
+
+  static TextStyle get labelMedium => GoogleFonts.instrumentSans(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: AppColors.textSecondary,
+        height: 1.33,
+      );
+
+  static TextStyle get labelSmall => GoogleFonts.instrumentSans(
         fontSize: 11,
         fontWeight: FontWeight.w600,
         color: AppColors.textSecondary,
-        height: 1.3,
-        letterSpacing: 0.3,
+        height: 1.27,
+        letterSpacing: 0.33,
       );
 
   static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.outfitTextTheme();
+    final baseTextTheme = GoogleFonts.instrumentSansTextTheme();
 
     return ThemeData(
       useMaterial3: true,
@@ -76,21 +98,39 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
-        onPrimary: AppColors.textPrimary,
+        onPrimary: AppColors.onPrimaryFixed,
+        primaryContainer: AppColors.primaryFixed,
+        onPrimaryContainer: AppColors.onPrimaryContainer,
         secondary: AppColors.primaryDark,
         onSecondary: AppColors.cardSurface,
+        secondaryContainer: AppColors.secondaryContainer,
+        onSecondaryContainer: AppColors.onSecondaryContainer,
         surface: AppColors.background,
         onSurface: AppColors.textPrimary,
+        onSurfaceVariant: AppColors.onSurfaceVariant,
+        surfaceContainerLowest: AppColors.cardSurface,
+        surfaceContainerLow: AppColors.surfaceAlt,
+        surfaceContainer: AppColors.surfaceContainer,
+        surfaceContainerHigh: AppColors.surfaceContainerHigh,
+        surfaceContainerHighest: AppColors.surfaceContainerHighest,
         error: AppColors.error,
         onError: AppColors.cardSurface,
-        outline: AppColors.border,
+        errorContainer: AppColors.errorContainer,
+        onErrorContainer: AppColors.onErrorContainer,
+        outline: AppColors.outline,
+        outlineVariant: AppColors.border,
       ),
       textTheme: baseTextTheme.copyWith(
+        headlineLarge: screenTitle,
         headlineMedium: screenTitle,
         titleLarge: sectionHeading,
         titleMedium: cardTitle,
+        bodyLarge: bodyLarge,
         bodyMedium: body,
         bodySmall: caption,
+        labelLarge: labelLarge,
+        labelMedium: labelMedium,
+        labelSmall: labelSmall,
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.background,
@@ -106,16 +146,19 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: AppColors.cardSurface,
-        elevation: 1,
+        elevation: 0,
         shadowColor: AppColors.cardShadow,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-          side: const BorderSide(color: AppColors.border, width: 1),
+          side: BorderSide(
+            color: AppColors.border.withValues(alpha: 0.35),
+            width: 1,
+          ),
         ),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.border,
+      dividerTheme: DividerThemeData(
+        color: AppColors.border.withValues(alpha: 0.5),
         thickness: 1,
         space: 1,
       ),

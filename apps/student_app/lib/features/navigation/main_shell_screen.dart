@@ -82,73 +82,83 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           children: pages,
         ),
         bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardSurface,
-            border: Border(top: BorderSide(color: AppColors.border)),
-            boxShadow: [
+          decoration: BoxDecoration(
+            color: AppColors.background.withValues(alpha: 0.94),
+            border: Border(
+              top: BorderSide(
+                color: AppColors.border.withValues(alpha: 0.25),
+              ),
+            ),
+            boxShadow: const [
               BoxShadow(
-                color: AppColors.cardShadow,
-                blurRadius: 12,
+                color: Color(0x0F000000),
+                blurRadius: 16,
                 offset: Offset(0, -2),
               ),
             ],
           ),
-          child: BottomNavigationBar(
-            currentIndex: selectedIndex,
-            onTap: (index) => selectShellTab(ref, index),
-            type: BottomNavigationBarType.fixed,
-            backgroundColor: AppColors.cardSurface,
-            elevation: 0,
-            selectedItemColor: AppColors.textPrimary,
-            unselectedItemColor: AppColors.textSecondary,
-            selectedLabelStyle: AppTheme.caption.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-            unselectedLabelStyle: AppTheme.caption,
-            items: [
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.lunch_dining_outlined),
-              activeIcon: Icon(
-                Icons.lunch_dining_rounded,
-                color: AppColors.primary,
+          child: NavigationBarTheme(
+            data: NavigationBarThemeData(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              height: 68,
+              indicatorColor: AppColors.primaryFixed,
+              indicatorShape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
-              label: 'Home',
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                final isSelected = states.contains(WidgetState.selected);
+                return AppTheme.labelSmall.copyWith(
+                  color: isSelected
+                      ? AppColors.primaryDark
+                      : AppColors.onSurfaceVariant,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                );
+              }),
+              iconTheme: WidgetStateProperty.resolveWith((states) {
+                final isSelected = states.contains(WidgetState.selected);
+                return IconThemeData(
+                  size: 24,
+                  color: isSelected
+                      ? AppColors.onPrimaryFixed
+                      : AppColors.onSurfaceVariant,
+                );
+              }),
             ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined),
-              activeIcon: Icon(
-                Icons.receipt_long_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Orders',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: Icon(
-                Icons.account_balance_wallet_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Wallet',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(
-                Icons.person_rounded,
-                color: AppColors.primary,
-              ),
-              label: 'Profile',
-            ),
-            if (isAdmin)
-              const BottomNavigationBarItem(
-                icon: Icon(Icons.admin_panel_settings_outlined),
-                activeIcon: Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: AppColors.primary,
+            child: NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (index) => selectShellTab(ref, index),
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.lunch_dining_outlined),
+                  selectedIcon: Icon(Icons.lunch_dining_rounded),
+                  label: 'Home',
                 ),
-                label: 'Admin',
-              ),
-            ],
+                const NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long_rounded),
+                  label: 'Orders',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.account_balance_wallet_outlined),
+                  selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+                  label: 'Wallet',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Profile',
+                ),
+                if (isAdmin)
+                  const NavigationDestination(
+                    icon: Icon(Icons.admin_panel_settings_outlined),
+                    selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+                    label: 'Admin',
+                  ),
+              ],
+            ),
           ),
         ),
       ),

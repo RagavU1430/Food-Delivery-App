@@ -170,9 +170,20 @@ class StitchTopBar extends StatelessWidget {
         AppSpacing.screenPadding,
         10,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: AppColors.background.withValues(alpha: 0.94),
+        border: Border(
+          bottom: BorderSide(
+            color: AppColors.border.withValues(alpha: 0.25),
+          ),
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 8,
+            offset: Offset(0, 1),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -191,7 +202,8 @@ class StitchTopBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppTheme.sectionHeading.copyWith(
                 fontSize: 18,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
@@ -236,34 +248,34 @@ class _HeaderIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(99),
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: AppColors.cardSurface,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
+      child: Material(
+        color: AppColors.surfaceContainer.withValues(alpha: 0.7),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: isLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primaryDark,
+                      ),
+                    )
+                  : Icon(
+                      icon,
+                      size: 20,
+                      color: onTap == null
+                          ? AppColors.textSecondary
+                          : AppColors.onSurfaceVariant,
+                    ),
+            ),
           ),
-          alignment: Alignment.center,
-          child: isLoading
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primaryDark,
-                  ),
-                )
-              : Icon(
-                  icon,
-                  size: 19,
-                  color: onTap == null
-                      ? AppColors.textSecondary
-                      : AppColors.textPrimary,
-                ),
         ),
       ),
     );
