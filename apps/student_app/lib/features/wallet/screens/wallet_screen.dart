@@ -14,6 +14,7 @@ import '../providers/commerce_controller.dart';
 /// - Initial ₹0 balance state
 /// - Quick recharge buttons (₹100, ₹250, ₹500, ₹1,000, ₹2,000) + Custom Amount
 /// - Payment method selection + confirmation dialog + backend verification
+/// - Active Tiffin Pass summary card (no Pause button)
 /// - Transaction history (topups, meal deductions, refunds) & payment status records
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
@@ -22,6 +23,9 @@ class WalletScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final commerce = ref.watch(commerceControllerProvider);
     final summary = commerce.summary;
+    final activeSubs = commerce.subscriptions
+        .where((s) => s.status == SubscriptionStatus.active)
+        .toList();
 
     return SafeArea(
       child: Column(
@@ -42,8 +46,14 @@ class WalletScreen extends ConsumerWidget {
               onRefresh: () =>
                   ref.read(commerceControllerProvider.notifier).refreshAll(),
               child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenPadding,
+                  12,
+                  AppSpacing.screenPadding,
+                  28,
+                ),
                 children: [
+                  // Title / Header Meta Area
                   Row(
                     children: [
                       const Icon(
@@ -56,222 +66,326 @@ class WalletScreen extends ConsumerWidget {
                         'FLEXIBLE PREPAID WALLET',
                         style: AppTheme.labelSmall.copyWith(
                           color: AppColors.primaryDark,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-            // Balance Hero Card
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.primaryTint, AppColors.surfaceAlt],
-                ),
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                border: Border.all(color: AppColors.primaryFixed),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                  const SizedBox(height: 4),
+                  Text('Wallet & Tiffin Pass', style: AppTheme.screenTitle),
+                  const SizedBox(height: 16),
+
+                  // Student Digital Wallet Card
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          AppColors.primaryFixed.withValues(alpha: 0.45),
+                          AppColors.surfaceAlt,
+                          AppColors.surfaceContainer,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.primaryFixed.withValues(alpha: 0.75),
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.cardShadow,
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.cardSurface,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.chipRadius),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Container(
-                              width: 7,
-                              height: 7,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
                               decoration: BoxDecoration(
-                                color: summary.balance > 0
-                                    ? AppColors.success
-                                    : AppColors.warning,
-                                shape: BoxShape.circle,
+                                color: AppColors.cardSurface
+                                    .withValues(alpha: 0.88),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: summary.balance > 0
+                                          ? AppColors.success
+                                          : AppColors.warning,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    summary.balance > 0
+                                        ? 'No negative balance'
+                                        : 'Add money to start',
+                                    style: AppTheme.labelSmall.copyWith(
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              summary.balance > 0
-                                  ? 'No negative balance'
-                                  : 'Add money to start',
-                              style: AppTheme.labelSmall.copyWith(
-                                color: AppColors.textPrimary,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.cardSurface
+                                    .withValues(alpha: 0.88),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.verified_user_rounded,
+                                    size: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '₹${summary.limits.min} - ₹${summary.limits.max}',
+                                    style: AppTheme.labelSmall,
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
+                        const SizedBox(height: 18),
+                        Text(
+                          'Available Campus Balance',
+                          style: AppTheme.caption.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.cardSurface,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.chipRadius),
+                        const SizedBox(height: 2),
+                        Text(
+                          '₹${summary.balance}.00',
+                          style: AppTheme.screenTitle.copyWith(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        child: Text(
-                          '₹${summary.limits.min} - ₹${summary.limits.max}',
-                          style: AppTheme.labelSmall,
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _WalletMiniBox(
+                                label: 'Active Daily Plans',
+                                value: '₹${commerce.activeDailyBurn}/day',
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _WalletMiniBox(
+                                label: 'Upcoming Scheduled',
+                                value: '₹${summary.reservedAmount}',
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        PrimaryButton(
+                          label: 'Add Money',
+                          icon: Icons.add_circle_rounded,
+                          isLoading: commerce.isMutating,
+                          onPressed: () =>
+                              _openRechargeSheet(context, ref, summary.limits),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  Text('Available Wallet Balance', style: AppTheme.caption),
-                  const SizedBox(height: 2),
-                  Text(
-                    '₹${summary.balance}.00',
-                    style: AppTheme.screenTitle.copyWith(fontSize: 30),
-                  ),
-                  const SizedBox(height: 12),
+
+                  if (commerce.hasInsufficientBalanceIssue) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorContainer.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.error.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: AppColors.error,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Wallet balance is too low for upcoming confirmed meals. Add money so future orders confirm automatically.',
+                              style: AppTheme.caption.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (activeSubs.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    _ActiveTiffinPassCard(
+                      activeSubs: activeSubs,
+                      dailyBurn: commerce.activeDailyBurn,
+                    ),
+                  ],
+
+                  const SizedBox(height: 22),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: _WalletMiniBox(
-                          label: 'Active Daily Plans',
-                          value: '₹${commerce.activeDailyBurn}/day',
+                      Text('Transaction History', style: AppTheme.sectionHeading),
+                      if (commerce.transactions.isNotEmpty)
+                        Text(
+                          '${commerce.transactions.length} entries',
+                          style: AppTheme.labelSmall.copyWith(
+                            color: AppColors.primaryDark,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _WalletMiniBox(
-                          label: 'Upcoming Scheduled',
-                          value: '₹${summary.reservedAmount}',
-                        ),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  PrimaryButton(
-                    label: 'Add Money',
-                    icon: Icons.add_circle_outline_rounded,
-                    isLoading: commerce.isMutating,
-                    onPressed: () => _openRechargeSheet(context, ref, summary.limits),
-                  ),
-                ],
-              ),
-            ),
-            if (commerce.hasInsufficientBalanceIssue) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.errorContainer.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(
-                    color: AppColors.error.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      color: AppColors.error,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                  const SizedBox(height: 10),
+                  if (commerce.transactions.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.border.withValues(alpha: 0.55),
+                        ),
+                      ),
                       child: Text(
-                        'Wallet balance is too low for upcoming confirmed meals. Add money so future orders confirm automatically.',
-                        style: AppTheme.caption.copyWith(
-                          color: AppColors.textPrimary,
+                        'No wallet transactions yet. Top-ups, daily meal deductions, and refunds will appear here.',
+                        style: AppTheme.caption,
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.border.withValues(alpha: 0.5),
                         ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.cardShadow,
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < commerce.transactions.length; i++)
+                            _TxRow(tx: commerce.transactions[i]),
+                        ],
+                      ),
+                    ),
+
+                  if (commerce.payments.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    Text('Payment Attempts', style: AppTheme.sectionHeading),
+                    const SizedBox(height: 10),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.border.withValues(alpha: 0.5),
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.cardShadow,
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < commerce.payments.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 1,
+                                color: AppColors.border.withValues(alpha: 0.4),
+                              ),
+                            _PaymentRow(payment: commerce.payments[i]),
+                          ],
+                        ],
                       ),
                     ),
                   ],
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            Text('Transaction History', style: AppTheme.cardTitle),
-            const SizedBox(height: 8),
-            if (commerce.transactions.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  'No wallet transactions yet. Top-ups, daily meal deductions, and refunds will appear here.',
-                  style: AppTheme.caption,
-                ),
-              )
-            else
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < commerce.transactions.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      _TxRow(tx: commerce.transactions[i]),
-                    ],
-                  ],
-                ),
-              ),
-            if (commerce.payments.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text('Payment Attempts', style: AppTheme.cardTitle),
-              const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < commerce.payments.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      _PaymentRow(payment: commerce.payments[i]),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceContainer,
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.verified_user_outlined,
-                    size: 18,
-                    color: AppColors.primaryDark,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Server-verified payments only: balance is credited strictly after backend verification. No negative balances allowed.',
-                      style: AppTheme.caption,
+
+                  const SizedBox(height: 18),
+                  // Hostel Security Trust Banner
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceContainerHigh,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.home_work_rounded,
+                            size: 20,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Campus Escrow Protected',
+                                style: AppTheme.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Server-verified payments only: balance is credited strictly after backend verification. No negative balances allowed.',
+                                style: AppTheme.caption,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
                 ],
               ),
             ),
@@ -296,6 +410,121 @@ class WalletScreen extends ConsumerWidget {
       builder: (ctx) => _RechargeSheetBody(
         limits: limits,
         parentContext: context,
+      ),
+    );
+  }
+}
+
+class _ActiveTiffinPassCard extends StatelessWidget {
+  const _ActiveTiffinPassCard({
+    required this.activeSubs,
+    required this.dailyBurn,
+  });
+
+  final List<MealSubscription> activeSubs;
+  final int dailyBurn;
+
+  @override
+  Widget build(BuildContext context) {
+    final mealNames = activeSubs.map((s) => s.mealType.displayName).join(' • ');
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 10,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryFixed.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.card_membership_rounded,
+                  size: 22,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Active Tiffin Pass', style: AppTheme.cardTitle),
+                    const SizedBox(height: 2),
+                    Text(mealNames, style: AppTheme.caption),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.successLight.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  'ACTIVE',
+                  style: AppTheme.labelSmall.copyWith(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.timelapse_rounded,
+                      size: 16,
+                      color: AppColors.primaryDark,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${activeSubs.length} active meal ${activeSubs.length == 1 ? 'plan' : 'plans'}',
+                      style: AppTheme.body.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '₹$dailyBurn/day',
+                  style: AppTheme.cardTitle.copyWith(fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -335,6 +564,7 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
       context: context,
       builder: (dlgCtx) => AlertDialog(
         backgroundColor: AppColors.cardSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('Confirm Wallet Recharge', style: AppTheme.sectionHeading),
         content: Text(
           'Amount: ₹$amount\n'
@@ -352,6 +582,9 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
               backgroundColor: AppColors.primary,
               foregroundColor: AppColors.textPrimary,
               elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () => Navigator.of(dlgCtx).pop(true),
             child: const Text('Proceed to Pay'),
@@ -399,7 +632,7 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           AppSpacing.screenPadding,
-          16,
+          12,
           AppSpacing.screenPadding,
           MediaQuery.of(context).viewInsets.bottom + AppSpacing.sm,
         ),
@@ -410,6 +643,17 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text('Add Money to Wallet', style: AppTheme.sectionHeading),
                 const SizedBox(height: 4),
                 Text(
@@ -436,18 +680,15 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
                           _amountController.text = '$amt';
                         });
                       },
-                      selectedColor: AppColors.primaryTint,
+                      selectedColor: AppColors.primaryFixed,
                       backgroundColor: AppColors.surfaceAlt,
                       side: BorderSide(
-                        color: selected ? AppColors.primary : AppColors.border,
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.border.withValues(alpha: 0.6),
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.chipRadius),
-                      ),
-                      labelStyle: AppTheme.body.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     );
                   }).toList(),
@@ -491,19 +732,20 @@ class _RechargeSheetBodyState extends ConsumerState<_RechargeSheetBody> {
                       ),
                       selected: selected,
                       onSelected: (_) => setState(() => _method = m),
-                      selectedColor: AppColors.primaryTint,
+                      selectedColor: AppColors.primaryFixed,
                       backgroundColor: AppColors.surfaceAlt,
                       side: BorderSide(
-                        color: selected ? AppColors.primary : AppColors.border,
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.border.withValues(alpha: 0.6),
                       ),
-                      labelStyle: AppTheme.body.copyWith(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 PrimaryButton(
                   label: 'Continue to Payment',
                   isLoading: isMutating,
@@ -527,10 +769,10 @@ class _WalletMiniBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.cardSurface.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,14 +805,15 @@ class _TxRow extends StatelessWidget {
     };
 
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       leading: Container(
-        width: 40,
-        height: 40,
+        width: 42,
+        height: 42,
         decoration: BoxDecoration(
           color: isCredit
-              ? AppColors.success.withValues(alpha: 0.12)
+              ? AppColors.successLight.withValues(alpha: 0.22)
               : AppColors.surfaceContainer,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(
           icon,
@@ -581,6 +824,8 @@ class _TxRow extends StatelessWidget {
       title: Text(
         tx.note,
         style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(_formatTimestamp(tx.createdAt), style: AppTheme.caption),
       trailing: Text(
@@ -600,13 +845,26 @@ class _PaymentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (payment.status) {
-      PaymentStatus.paid => ('Verified', AppColors.success),
-      PaymentStatus.failed => ('Failed', AppColors.error),
-      PaymentStatus.created => ('Pending', AppColors.warning),
+    final (label, color, bg) = switch (payment.status) {
+      PaymentStatus.paid => (
+          'Verified',
+          AppColors.success,
+          AppColors.successLight.withValues(alpha: 0.2),
+        ),
+      PaymentStatus.failed => (
+          'Failed',
+          AppColors.error,
+          AppColors.errorContainer.withValues(alpha: 0.7),
+        ),
+      PaymentStatus.created => (
+          'Pending',
+          AppColors.warning,
+          AppColors.primaryFixed.withValues(alpha: 0.55),
+        ),
     };
 
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       leading: Icon(Icons.payments_outlined, color: color),
       title: Text(
         '₹${payment.amount} • ${payment.method.displayName}',
@@ -619,8 +877,8 @@ class _PaymentRow extends StatelessWidget {
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+          color: bg,
+          borderRadius: BorderRadius.circular(99),
         ),
         child: Text(
           label,
