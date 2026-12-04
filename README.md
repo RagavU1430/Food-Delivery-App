@@ -1,66 +1,42 @@
 <div align="center">
 
-# 🍛 PG Food — Smart Hostel & PG Meal Subscription App
+# PG Food
 
-**Daily fixed-menu meal subscriptions with a prepaid wallet, next-day cancellation, delivery partner dispatch tracking, and a real-time admin control center.**
+**A meal subscription app for hostel and PG residents, with student, delivery, and admin experiences.**
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.24%2B-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.4%2B-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Edge%20Functions-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
 [![Riverpod](https://img.shields.io/badge/State-Riverpod%202.6-00A8E8?style=for-the-badge)](https://riverpod.dev)
-[![License: MIT](https://img.shields.io/badge/License-MIT-E1A729?style=for-the-badge)](LICENSE)
+
+[Quick start](#quick-start)
 
 </div>
 
----
+```mermaid
+flowchart LR
+    Admin["Admin<br/>Menus · cutoffs · settings"] --> Student["Student<br/>Choose meals · subscribe · skip"]
+    Student --> Delivery["Delivery partner<br/>Dispatch · delivery confirmation"]
+    Delivery --> Wallet["Wallet<br/>Settlement after verified delivery"]
+```
 
-## ✨ Overview
-
-**PG Food** is a cross-platform **Android & iOS** meal subscription platform built for PG and hostel residents. Students subscribe to daily fixed-menu plans (**Breakfast**, **Lunch**, **Dinner**), manage a prepaid wallet that only deducts upon verified delivery, skip tomorrow's meals before the cutoff window with zero charges, and reach Mess Support synced directly from Admin settings.
-
-The workspace is structured as a modular monorepo:
-- **`apps/student_app`** — Role-aware Flutter app (Student, Delivery Partner, and Admin flows)
-- **`packages/shared`** — Shared domain models, local simulation engine (`LocalCommerceEngine`), and Supabase RPC repositories
-- **`backend/supabase`** — Ordered PostgreSQL migrations (`001`–`011`), RLS policies, seed data, and Deno Edge Functions
+Subscriptions are flexible: students can skip tomorrow's meals before the cutoff, and wallet charges settle only after delivery is verified.
 
 ---
 
-## 🚀 Key Features by Role
+## Product & roles
 
-<table>
-<tr>
-<td width="33%" valign="top">
+### Student · `/menu`
 
-### 🎓 Student Experience
-- **Fast Mobile + Password Auth** — SHA-256 credential login, student onboarding, and email-OTP password recovery (`send-reset-code`).
-- **Address-First Ordering** — Prompted PG/hostel address setup (`Room No`, `PG Name`, `Street`, `Area`, `Pincode`) with sticky CTA guidance.
-- **Book-Turn Menu UI** — 3D page-turn switcher for **Breakfast**, **Lunch**, and **Dinner**, food descriptions, live order-window countdown banner, and **Macro Split** nutrition breakdown.
-- **Flexible Daily Subscriptions** — Start Today or Start Tomorrow (`Ongoing`, `7 Days`, `30 Days`) + **Skip Tomorrow's Food** cancellation before cutoff.
-- **Prepaid Wallet (Pay on Delivery)** — Starts at `₹0`; recharges via Razorpay/admin approval and deducts **only when marked Delivered**.
-- **Live Mess Support Sync** — Profile screen automatically fetches the active Mess Support phone set by Admin.
+Browse the **Breakfast**, **Lunch**, and **Dinner** menus, choose a daily or multi-day subscription, and skip tomorrow before the cutoff. Students can review nutrition, manage their PG address, and use a prepaid wallet that settles only after delivery is confirmed.
 
-</td>
-<td width="33%" valign="top">
+### Delivery partner · `/delivery`
 
-### 🛵 Delivery Partner (`/delivery`)
-- **Dedicated Staff Route** — Role-based login (`UserRole.staff`) routes directly into the Delivery Partner console.
-- **Live Dispatch Queues** — Filter between **Upcoming**, **Dispatched**, **Delivered**, and **All** orders.
-- **Timestamped Milestones** — One-tap **Order Dispatched** and **Delivered** confirmation actions with live dispatch/delivery timestamps.
-- **Atomic Wallet Deduction** — Marking an order **Delivered** triggers wallet settlement on the backend; marking **Not Delivered** cancels with `₹0` deducted.
+Work from live order queues and mark orders **Dispatched** or **Delivered**. Delivery updates are timestamped, and an order marked **Not Delivered** is cancelled without a wallet deduction.
 
-</td>
-<td width="33%" valign="top">
+### Admin · `/admin`
 
-### 🛡️ Admin Control Center (`/admin`)
-- **Overview & Settings** — Generate daily subscription orders and update cutoff hours, wallet top-up min/max limits, and **Mess Support Phone** live for all users.
-- **Menu CRUD & Toggles** — Add/edit dishes, toggle real-time availability, and manage fixed-menu slots.
-- **Orders & Subscriptions** — Inspect student orders, subscription statuses, and fulfillment states.
-- **Users, Wallets & Payments** — Adjust user wallet balances and approve recharge requests.
-- **Admin Allowlist & Roles** — Dynamically promote/demote roles and manage root/authorized admin phone numbers.
-
-</td>
-</tr>
-</table>
+Manage fixed menus and availability, generate daily orders, configure cutoffs and wallet limits, review users and payments, and update Mess Support details. Admin controls are also available from the menu area.
 
 ---
 

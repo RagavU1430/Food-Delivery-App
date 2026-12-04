@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -257,34 +256,24 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                   );
 
                   return AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 420),
+                    duration: const Duration(milliseconds: 280),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     transitionBuilder: (child, animation) {
                       final isIncoming = child.key == ValueKey(selectedTab);
-                      return AnimatedBuilder(
-                        animation: animation,
-                        child: child,
-                        builder: (_, builtChild) {
-                          // Book-opening 3D page turn around the spine
-                          final progress = animation.value;
-                          final rawAngle = isIncoming
-                              ? (1.0 - progress) * (math.pi / 2.4)
-                              : (1.0 - progress) * -(math.pi / 2.4);
-                          final angle = _turnForward ? rawAngle : -rawAngle;
-                          return Transform(
-                            alignment: _turnForward
-                                ? Alignment.centerLeft
-                                : Alignment.centerRight,
-                            transform: Matrix4.identity()
-                              ..setEntry(3, 2, 0.0012)
-                              ..rotateY(angle),
-                            child: Opacity(
-                              opacity: progress.clamp(0.0, 1.0),
-                              child: builtChild,
-                            ),
-                          );
-                        },
+                      final direction = _turnForward ? 1.0 : -1.0;
+                      final startOffset = isIncoming
+                          ? Offset(direction * 0.045, 0)
+                          : Offset(-direction * 0.045, 0);
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: startOffset,
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
                       );
                     },
                     child: ListView(
