@@ -9,9 +9,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/brand_widgets.dart';
 import '../providers/menu_controller.dart';
+import '../widgets/item_detail_sheet.dart';
 
 /// Stitch "Meal Detail Screen" showing macro split donut chart and
-/// calorie distribution per item for the selected meal slot.
+/// calorie & nutrient rate distribution per item for the selected meal slot.
 class MealDetailScreen extends ConsumerWidget {
   const MealDetailScreen({
     super.key,
@@ -37,8 +38,16 @@ class MealDetailScreen extends ConsumerWidget {
     final totalProtein = sourceItems.fold<int>(0, (sum, i) => sum + i.proteinG);
     final totalCarbs = sourceItems.fold<int>(0, (sum, i) => sum + i.carbsG);
     final totalFat = sourceItems.fold<int>(0, (sum, i) => sum + i.fatG);
+    final avgNutrientRate = sourceItems.isEmpty
+        ? 8.5
+        : sourceItems.fold<double>(
+              0,
+              (sum, i) => sum + computeItemNutrientRate(i),
+            ) /
+            sourceItems.length;
 
-    final safeCarbs = totalCarbs > 0 ? totalCarbs : (totalKcal * 0.52 / 4).round();
+    final safeCarbs =
+        totalCarbs > 0 ? totalCarbs : (totalKcal * 0.52 / 4).round();
     final safeFat = totalFat > 0 ? totalFat : (totalKcal * 0.28 / 9).round();
 
     return Scaffold(
@@ -59,248 +68,312 @@ class MealDetailScreen extends ConsumerWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.screenPadding),
-                children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: AppColors.successLight,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'KITCHEN VERIFIED',
-                      style: AppTheme.labelSmall.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenPadding,
+                  12,
+                  AppSpacing.screenPadding,
+                  28,
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryTint,
-                    borderRadius:
-                        BorderRadius.circular(AppSpacing.chipRadius),
-                  ),
-                  child: Text(
-                    '${sourceItems.length} active items',
-                    style: AppTheme.labelSmall.copyWith(
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // 4-column macro strip
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
                 children: [
-                  _MetricCol(
-                    label: 'Energy',
-                    value: '$totalKcal',
-                    unit: 'kcal',
-                    dotColor: null,
-                    unitColor: AppColors.primaryDark,
-                  ),
-                  _MetricCol(
-                    label: 'Protein',
-                    value: '$totalProtein',
-                    unit: 'g',
-                    dotColor: AppColors.macroProtein,
-                  ),
-                  _MetricCol(
-                    label: 'Carbs',
-                    value: '$safeCarbs',
-                    unit: 'g',
-                    dotColor: AppColors.macroCarbs,
-                  ),
-                  _MetricCol(
-                    label: 'Fat',
-                    value: '$safeFat',
-                    unit: 'g',
-                    dotColor: AppColors.macroFat,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            // Macro Split Donut Card
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: AppColors.cardSurface,
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
+                  // Micro-banner
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Macro Split', style: AppTheme.cardTitle),
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppColors.successLight,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'KITCHEN VERIFIED',
+                            style: AppTheme.labelSmall.copyWith(
+                              color: AppColors.textSecondary,
+                              letterSpacing: 0.9,
+                            ),
+                          ),
+                        ],
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
+                          color: AppColors.primaryFixed.withValues(alpha: 0.45),
                           borderRadius:
                               BorderRadius.circular(AppSpacing.chipRadius),
                         ),
                         child: Text(
-                          'Balanced Fuel',
-                          style: AppTheme.labelSmall,
+                          '${sourceItems.length} active items',
+                          style: AppTheme.labelSmall.copyWith(
+                            color: AppColors.primaryDark,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: 150,
-                    height: 150,
-                    child: CustomPaint(
-                      painter: _MacroDonutPainter(
-                        proteinG: totalProtein.toDouble(),
-                        carbsG: safeCarbs.toDouble(),
-                        fatG: safeFat.toDouble(),
-                      ),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$totalKcal',
-                              style: AppTheme.screenTitle,
-                            ),
-                            Text('Total kcal', style: AppTheme.caption),
-                          ],
-                        ),
+                  // 3-Column Nutrition Key Metrics Horizontal Strip
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 14,
+                      horizontal: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.border.withValues(alpha: 0.35),
                       ),
                     ),
+                    child: Row(
+                      children: [
+                        _MetricCol(
+                          label: 'Energy',
+                          value: '$totalKcal',
+                          unit: 'kcal',
+                          unitColor: AppColors.primaryDark,
+                        ),
+                        _MetricCol(
+                          label: 'Protein',
+                          value: '$totalProtein',
+                          unit: 'g',
+                        ),
+                        _MetricCol(
+                          label: 'Nutrient Rate',
+                          value: avgNutrientRate.toStringAsFixed(1),
+                          unit: '/10',
+                          labelColor: AppColors.success,
+                          valueColor: AppColors.success,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _LegendItem(
-                        color: AppColors.macroProtein,
-                        label: 'Protein ${totalProtein}g',
+                  const SizedBox(height: 18),
+                  // Macro Distribution Donut Card
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.border.withValues(alpha: 0.35),
                       ),
-                      const SizedBox(width: 14),
-                      _LegendItem(
-                        color: AppColors.macroCarbs,
-                        label: 'Carbs ${safeCarbs}g',
-                      ),
-                      const SizedBox(width: 14),
-                      _LegendItem(
-                        color: AppColors.macroFat,
-                        label: 'Fat ${safeFat}g',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            // Calorie Distribution per Item Card
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: AppColors.cardSurface,
-                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Calorie Distribution per Item',
-                        style: AppTheme.cardTitle,
-                      ),
-                      const Icon(
-                        Icons.bar_chart_rounded,
-                        color: AppColors.primaryDark,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  ...sourceItems.map((item) {
-                    final ratio = totalKcal > 0
-                        ? (item.calories / totalKcal).clamp(0.05, 1.0)
-                        : 0.2;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.name,
-                                  style: AppTheme.body.copyWith(
-                                    fontWeight: FontWeight.w600,
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.cardShadow,
+                          blurRadius: 10,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Macro Split', style: AppTheme.cardTitle),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.chipRadius,
+                                ),
+                              ),
+                              child: Text(
+                                'Balanced Fuel',
+                                style: AppTheme.labelSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: 144,
+                          height: 144,
+                          child: CustomPaint(
+                            painter: _MacroDonutPainter(
+                              proteinG: totalProtein.toDouble(),
+                              carbsG: safeCarbs.toDouble(),
+                              fatG: safeFat.toDouble(),
+                            ),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$totalKcal',
+                                    style: AppTheme.screenTitle,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              Text(
-                                '${item.calories} kcal',
-                                style: AppTheme.labelSmall.copyWith(
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(99),
-                            child: LinearProgressIndicator(
-                              value: ratio,
-                              minHeight: 8,
-                              backgroundColor: AppColors.surfaceContainer,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                AppColors.primary,
+                                  Text(
+                                    'Total kcal',
+                                    style: AppTheme.labelSmall.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                        ],
+                        ),
+                        const SizedBox(height: 18),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 16,
+                          runSpacing: 6,
+                          children: [
+                            _LegendItem(
+                              color: AppColors.macroProtein,
+                              label: 'Protein ${totalProtein}g',
+                            ),
+                            _LegendItem(
+                              color: AppColors.macroCarbs,
+                              label: 'Carbs ${safeCarbs}g',
+                            ),
+                            _LegendItem(
+                              color: AppColors.macroFat,
+                              label: 'Fat ${safeFat}g',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  // Calorie & Nutrient Rate per Item Card
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.border.withValues(alpha: 0.35),
                       ),
-                    );
-                  }),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.cardShadow,
+                          blurRadius: 10,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Calorie & Nutrient Rate per Item',
+                                style: AppTheme.cardTitle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.bar_chart_rounded,
+                              color: AppColors.primaryDark,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        ...sourceItems.map((item) {
+                          final ratio = totalKcal > 0
+                              ? (item.calories / totalKcal).clamp(0.06, 1.0)
+                              : 0.2;
+                          final rate = computeItemNutrientRate(item);
+                          final isHighRate = rate >= 8.2;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item.name,
+                                        style: AppTheme.body.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isHighRate
+                                            ? AppColors.success
+                                                .withValues(alpha: 0.10)
+                                            : AppColors.primaryFixed
+                                                .withValues(alpha: 0.50),
+                                        borderRadius: BorderRadius.circular(
+                                          AppSpacing.chipRadius,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${rate.toStringAsFixed(1)}/10',
+                                        style: AppTheme.labelSmall.copyWith(
+                                          color: isHighRate
+                                              ? AppColors.success
+                                              : AppColors.primaryDark,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${item.calories} kcal',
+                                      style: AppTheme.labelSmall.copyWith(
+                                        color: AppColors.primaryDark,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: LinearProgressIndicator(
+                                    value: ratio,
+                                    minHeight: 10,
+                                    backgroundColor: AppColors.surfaceContainer,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                      AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Approximate values based on standard PG hostel kitchen portion sizes.',
+                    style: AppTheme.caption,
+                    textAlign: TextAlign.center,
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Approximate values based on standard PG hostel kitchen portion sizes.',
-              style: AppTheme.caption,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
             ),
           ],
         ),
@@ -314,14 +387,16 @@ class _MetricCol extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
-    required this.dotColor,
+    this.labelColor,
+    this.valueColor,
     this.unitColor,
   });
 
   final String label;
   final String value;
   final String unit;
-  final Color? dotColor;
+  final Color? labelColor;
+  final Color? valueColor;
   final Color? unitColor;
 
   @override
@@ -329,27 +404,19 @@ class _MetricCol extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (dotColor != null) ...[
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              Text(label, style: AppTheme.labelSmall),
-            ],
+          Text(
+            label,
+            style: AppTheme.labelSmall.copyWith(
+              color: labelColor ?? AppColors.textSecondary,
+            ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             value,
-            style: AppTheme.cardTitle.copyWith(fontWeight: FontWeight.w700),
+            style: AppTheme.sectionHeading.copyWith(
+              fontWeight: FontWeight.w700,
+              color: valueColor ?? AppColors.textPrimary,
+            ),
           ),
           Text(
             unit,
@@ -379,7 +446,7 @@ class _LegendItem extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 6),
         Text(label, style: AppTheme.labelSmall),
       ],
     );

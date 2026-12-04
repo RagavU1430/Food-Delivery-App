@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,10 +21,11 @@ import '../widgets/menu_item_card.dart';
 import 'meal_detail_screen.dart';
 
 /// Home / Menu Screen styled with Stitch Menu Screen:
-/// - Consistent Stitch top bar (Back, Refresh, Home)
-/// - Compact Breakfast / Lunch / Dinner category selector
+/// - Clean greeting header with date, wallet pill, notification bell, & address picker
+/// - Breakfast / Lunch / Dinner pill selector with active subscription dot
+/// - Glassmorphic mustard nutrition summary card (links to MealDetailScreen)
 /// - Subscription CTA + Stitch "Skip Tomorrow's Food" cancellation banner
-/// - Airy Stitch dish tiles for today's kitchen menu (no horizontal swipe clutter)
+/// - Airy Stitch dish tiles with Nutrient Rate badges & kcal column
 class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
 
@@ -65,6 +67,34 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
+  }
+
+  String _formattedTodayDate() {
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final now = DateTime.now();
+    return '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
   }
 
   String _slotTiming(MealType mealType) {
@@ -142,17 +172,20 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final firstName = authState.session.profile?.firstName ?? 'Student';
     final defaultAddress = authState.session.defaultAddress;
     final menuItems = menuAsync.valueOrNull ?? const <MenuItem>[];
-    final subscribableItems = menuItems.where((item) => item.isAvailable).toList();
+    final subscribableItems =
+        menuItems.where((item) => item.isAvailable).toList();
     final activeSub = commerce.subscriptionFor(activeMeal);
     final activeTomorrowSubs = commerce.activeTomorrowSubscriptions;
     final selectedTomorrowCancelled = commerce.tomorrowCancelledFor(activeMeal);
     final selectedTomorrowOrder = commerce.tomorrowOrderFor(activeMeal);
+
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _MenuHeader(
-            greeting: '${_greetingForTime()}, $firstName',
+            dateLabel: _formattedTodayDate(),
+            greeting: '${_greetingForTime()}, $firstName 👋',
             address: defaultAddress,
             walletBalance: commerce.summary.balance,
             unreadNotifications: commerce.unreadNotificationsCount,
@@ -212,6 +245,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       summaryItems.fold<int>(0, (s, i) => s + i.calories);
                   final totalProtein =
                       summaryItems.fold<int>(0, (s, i) => s + i.proteinG);
+                  final avgNutrientRate = summaryItems.isEmpty
+                      ? 8.5
+                      : summaryItems.fold<double>(
+                            0,
+                            (s, i) => s + computeItemNutrientRate(i),
+                          ) /
+                          summaryItems.length;
                   final hasAnySubscribedPlan = commerce.subscriptions.any(
                     (s) => s.status == SubscriptionStatus.active,
                   );
@@ -248,122 +288,125 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       );
                     },
                     child: ListView(
-                    key: ValueKey(selectedTab),
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screenPadding,
-                      AppSpacing.sm,
-                      AppSpacing.screenPadding,
-                      AppSpacing.lg,
-                    ),
-                    children: [
-                      if (commerce.hasInsufficientBalanceIssue)
-                        _InsufficientWalletBanner(
-                          balance: commerce.summary.balance,
-                          dailyBurn: commerce.activeDailyBurn,
-                          onRecharge: () => selectShellTab(ref, 2),
-                        ),
-                      _OrderDeadlineBanner(
-                        mealType: activeMeal,
-                        isTomorrow: nextWindow.date.day != DateTime.now().day,
-                        deadline: nextWindow.cutoff,
-                        deadlineLabel: _formatClock(nextWindow.cutoff),
-                        countdown: _countdownTo(nextWindow.cutoff),
+                      key: ValueKey(selectedTab),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenPadding,
+                        12,
+                        AppSpacing.screenPadding,
+                        AppSpacing.lg,
                       ),
-                      const SizedBox(height: 12),
-                      if (defaultAddress == null) ...[
-                        _AddressRequiredCard(
-                          onTap: () => showAddressSetupSheet(context, ref),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _MealSummaryCard(
-                        mealType: activeMeal,
-                        totalKcal: totalKcal,
-                        totalProtein: totalProtein,
-                        subscription: activeSub,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => MealDetailScreen(
-                              mealType: selectedTab,
-                              items: items,
-                            ),
+                      children: [
+                        if (commerce.hasInsufficientBalanceIssue)
+                          _InsufficientWalletBanner(
+                            balance: commerce.summary.balance,
+                            dailyBurn: commerce.activeDailyBurn,
+                            onRecharge: () => selectShellTab(ref, 2),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      if (hasAnySubscribedPlan ||
-                          selectedTomorrowCancelled != null) ...[
-                        const SizedBox(height: 12),
-                        _StitchSkipTomorrowCard(
+                        _OrderDeadlineBanner(
                           mealType: activeMeal,
-                          selectedOrder: selectedTomorrowOrder,
-                          selectedCancelled: selectedTomorrowCancelled,
-                          activeSubs: activeTomorrowSubs,
-                          onCancelTap: () => showCancelTomorrowMealsSheet(
-                            context,
-                            ref,
-                            initialMeal: activeMeal,
+                          isTomorrow: nextWindow.date.day != DateTime.now().day,
+                          deadline: nextWindow.cutoff,
+                          deadlineLabel: _formatClock(nextWindow.cutoff),
+                          countdown: _countdownTo(nextWindow.cutoff),
+                        ),
+                        const SizedBox(height: 14),
+                        if (defaultAddress == null) ...[
+                          _AddressRequiredCard(
+                            onTap: () => showAddressSetupSheet(context, ref),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        _MealSummaryCard(
+                          mealType: activeMeal,
+                          totalKcal: totalKcal,
+                          totalProtein: totalProtein,
+                          avgNutrientRate: avgNutrientRate,
+                          subscription: activeSub,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => MealDetailScreen(
+                                mealType: selectedTab,
+                                items: items,
+                              ),
+                            ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '${nextWindow.date.day == DateTime.now().day ? 'Today\'s' : 'Tomorrow\'s'} ${activeMeal.displayName} Menu',
-                            style: AppTheme.cardTitle,
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainer,
-                              borderRadius:
-                                  BorderRadius.circular(AppSpacing.chipRadius),
-                            ),
-                            child: Text(
-                              '${items.length} dishes · Fixed',
-                              style: AppTheme.labelSmall,
+                        if (hasAnySubscribedPlan ||
+                            selectedTomorrowCancelled != null) ...[
+                          const SizedBox(height: 14),
+                          _StitchSkipTomorrowCard(
+                            mealType: activeMeal,
+                            selectedOrder: selectedTomorrowOrder,
+                            selectedCancelled: selectedTomorrowCancelled,
+                            activeSubs: activeTomorrowSubs,
+                            onCancelTap: () => showCancelTomorrowMealsSheet(
+                              context,
+                              ref,
+                              initialMeal: activeMeal,
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 10),
-                      ...items.map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _StitchMenuTile(
-                            item: item,
-                            onTap: () => showItemDetailBottomSheet(
-                              context,
-                              ref,
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${nextWindow.date.day == DateTime.now().day ? 'Today\'s' : 'Tomorrow\'s'} ${activeMeal.displayName} Menu',
+                                style: AppTheme.cardTitle,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.chipRadius,
+                                ),
+                              ),
+                              child: Text(
+                                '${items.length} items',
+                                style: AppTheme.labelSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ...items.map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _StitchMenuTile(
                               item: item,
+                              onTap: () => showItemDetailBottomSheet(
+                                context,
+                                ref,
+                                item: item,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      _DeliveryReminderCard(
-                        address: defaultAddress,
+                        const SizedBox(height: 4),
+                        _DeliveryReminderCard(
+                          address: defaultAddress,
                           slotTiming: _slotTiming(activeMeal),
-                        onChangeTap: () => _showAddressPicker(
-                          context,
-                          ref,
-                          authState.session.addresses,
+                          onChangeTap: () => _showAddressPicker(
+                            context,
+                            ref,
+                            authState.session.addresses,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Nutrition values (calories & protein) are approximate per serving.',
-                        style: AppTheme.caption,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Nutrition values (calories & protein) are approximate per serving.',
+                          style: AppTheme.caption,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -374,7 +417,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               child: _CategorySubscribeCta(
                 mealType: activeMeal,
                 subscription: activeSub,
-                price: subscribableItems.isEmpty ? null : subscribableItems.first.price,
+                price: subscribableItems.isEmpty
+                    ? null
+                    : subscribableItems.first.price,
                 hasAddress: defaultAddress != null,
                 onSubscribe: subscribableItems.isEmpty
                     ? null
@@ -568,6 +613,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
 
 class _MenuHeader extends StatelessWidget {
   const _MenuHeader({
+    required this.dateLabel,
     required this.greeting,
     required this.address,
     required this.walletBalance,
@@ -577,6 +623,7 @@ class _MenuHeader extends StatelessWidget {
     required this.onNotificationTap,
   });
 
+  final String dateLabel;
   final String greeting;
   final DeliveryAddress? address;
   final int walletBalance;
@@ -590,24 +637,34 @@ class _MenuHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenPadding,
-        16,
+        14,
         AppSpacing.screenPadding,
-        12,
+        10,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.primaryTint,
-        border: Border(bottom: BorderSide(color: AppColors.primaryFixed)),
-      ),
+      color: AppColors.background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  greeting,
-                  style: AppTheme.screenTitle.copyWith(fontSize: 21),
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dateLabel,
+                      style: AppTheme.labelSmall.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      greeting,
+                      style: AppTheme.sectionHeading.copyWith(fontSize: 20),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
               InkWell(
@@ -616,13 +673,15 @@ class _MenuHeader extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 6,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.cardSurface,
                     borderRadius:
                         BorderRadius.circular(AppSpacing.chipRadius),
-                    border: Border.all(color: AppColors.primaryFixed),
+                    border: Border.all(
+                      color: AppColors.border.withValues(alpha: 0.6),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -650,25 +709,25 @@ class _MenuHeader extends StatelessWidget {
                 child: Stack(
                   children: [
                     Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardSurface,
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: AppColors.surfaceContainer,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.primaryFixed),
                       ),
                       child: const Icon(
                         Icons.notifications_none_rounded,
                         size: 20,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     if (unreadNotifications > 0)
                       Positioned(
-                        top: 7,
-                        right: 7,
+                        top: 8,
+                        right: 8,
                         child: Container(
-                          width: 9,
-                          height: 9,
+                          width: 8,
+                          height: 8,
                           decoration: const BoxDecoration(
                             color: AppColors.primary,
                             shape: BoxShape.circle,
@@ -684,33 +743,36 @@ class _MenuHeader extends StatelessWidget {
           InkWell(
             onTap: onAddressTap,
             borderRadius: BorderRadius.circular(8),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.location_on_rounded,
-                  size: 17,
-                  color: AppColors.primaryDark,
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    address != null
-                        ? '${address!.label.displayName}: ${address!.shortSummary}'
-                        : 'Select PG delivery address',
-                    style: AppTheme.caption.copyWith(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 16,
+                    color: AppColors.primaryDark,
                   ),
-                ),
-                const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
-              ],
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      address != null
+                          ? '${address!.label.displayName}: ${address!.shortSummary}'
+                          : 'Select PG delivery address',
+                      style: AppTheme.caption.copyWith(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 19,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -735,16 +797,15 @@ class _MealTabBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenPadding,
-        12,
+        6,
         AppSpacing.screenPadding,
         4,
       ),
       child: Container(
-        padding: const EdgeInsets.all(5),
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: AppColors.primaryTint,
-          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-          border: Border.all(color: AppColors.primaryFixed),
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           children: MealType.values.map((tab) {
@@ -752,43 +813,57 @@ class _MealTabBar extends StatelessWidget {
             final sub = commerce.subscriptionFor(tab);
             final isActiveSub = sub?.status == SubscriptionStatus.active;
             return Expanded(
-              child: InkWell(
-                onTap: () => onSelect(tab),
-                borderRadius: BorderRadius.circular(9),
-                child: Container(
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.cardSurface.withValues(alpha: 0.56),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        tab.displayName,
-                        style: AppTheme.body.copyWith(
-                          fontWeight:
-                              isSelected ? FontWeight.w600 : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                      if (isActiveSub) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: AppColors.success,
-                            shape: BoxShape.circle,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  right: tab != MealType.dinner ? 6 : 0,
+                ),
+                child: InkWell(
+                  onTap: () => onSelect(tab),
+                  borderRadius: BorderRadius.circular(9),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.background,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: isSelected
+                          ? const [
+                              BoxShadow(
+                                color: AppColors.cardShadow,
+                                blurRadius: 4,
+                                offset: Offset(0, 1),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          tab.displayName,
+                          style: AppTheme.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? const Color(0xFF271900)
+                                : AppColors.textSecondary,
                           ),
                         ),
+                        if (isActiveSub) ...[
+                          const SizedBox(width: 5),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AppColors.success,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -800,7 +875,7 @@ class _MealTabBar extends StatelessWidget {
   }
 }
 
-/// Clean Stitch dish list row matching the Menu Screen design without heavy clutter.
+/// Stitch dish list row with 64x64 thumbnail, veg badge, Nutrient Rate pill, & kcal column.
 class _StitchMenuTile extends StatelessWidget {
   const _StitchMenuTile({
     required this.item,
@@ -817,29 +892,40 @@ class _StitchMenuTile extends StatelessWidget {
       MealType.lunch => Icons.lunch_dining_rounded,
       MealType.dinner => Icons.dinner_dining_rounded,
     };
+    final rate = computeItemNutrientRate(item);
+    final isHighRate = rate >= 8.2;
 
     return Opacity(
       opacity: item.isAvailable ? 1.0 : 0.62,
       child: Material(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        color: AppColors.cardSurface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          borderRadius: BorderRadius.circular(14),
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.border.withValues(alpha: 0.45),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: AppColors.cardShadow,
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    width: 60,
-                    height: 60,
-                    color: AppColors.primaryTint,
+                    width: 64,
+                    height: 64,
+                    color: AppColors.surfaceContainer,
                     child: item.imageUrl != null && item.imageUrl!.isNotEmpty
                         ? Image.network(
                             item.imageUrl!,
@@ -883,19 +969,70 @@ class _StitchMenuTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (!item.isAvailable) ...[
-                        const SizedBox(height: 3),
+                      const SizedBox(height: 6),
+                      if (!item.isAvailable)
                         Text(
                           'Currently unavailable',
                           style: AppTheme.labelSmall.copyWith(
                             color: AppColors.error,
                           ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isHighRate
+                                ? AppColors.success.withValues(alpha: 0.10)
+                                : AppColors.primaryFixed
+                                    .withValues(alpha: 0.50),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.chipRadius),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.eco_rounded,
+                                size: 12,
+                                color: isHighRate
+                                    ? AppColors.success
+                                    : AppColors.primaryDark,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Nutrient Rate ${rate.toStringAsFixed(1)}/10',
+                                style: AppTheme.labelSmall.copyWith(
+                                  color: isHighRate
+                                      ? AppColors.success
+                                      : AppColors.primaryDark,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
                     ],
                   ),
                 ),
-
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${item.calories}',
+                      style: AppTheme.cardTitle.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      'kcal',
+                      style: AppTheme.caption,
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -996,9 +1133,11 @@ class _StitchSkipTomorrowCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isSelectedCancelled ? AppColors.border : AppColors.primary,
+          color: isSelectedCancelled
+              ? AppColors.border.withValues(alpha: 0.6)
+              : AppColors.primary.withValues(alpha: 0.7),
         ),
       ),
       child: Row(
@@ -1009,7 +1148,7 @@ class _StitchSkipTomorrowCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: isSelectedCancelled
                   ? AppColors.surfaceContainer
-                  : AppColors.primaryTint,
+                  : AppColors.primaryFixed.withValues(alpha: 0.6),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -1051,7 +1190,7 @@ class _StitchSkipTomorrowCard extends StatelessWidget {
               onPressed: onCancelTap,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.textPrimary,
+                foregroundColor: const Color(0xFF271900),
                 elevation: 0,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1063,7 +1202,7 @@ class _StitchSkipTomorrowCard extends StatelessWidget {
               child: Text(
                 isSelectedCancelled ? 'Manage' : 'Cancel Food',
                 style: AppTheme.labelSmall.copyWith(
-                  color: AppColors.textPrimary,
+                  color: const Color(0xFF271900),
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1075,11 +1214,13 @@ class _StitchSkipTomorrowCard extends StatelessWidget {
   }
 }
 
+/// Glassmorphic Mustard Summary Card matching Stitch `menu_screen/code.html`.
 class _MealSummaryCard extends StatelessWidget {
   const _MealSummaryCard({
     required this.mealType,
     required this.totalKcal,
     required this.totalProtein,
+    required this.avgNutrientRate,
     required this.subscription,
     required this.onTap,
   });
@@ -1087,6 +1228,7 @@ class _MealSummaryCard extends StatelessWidget {
   final MealType mealType;
   final int totalKcal;
   final int totalProtein;
+  final double avgNutrientRate;
   final MealSubscription? subscription;
   final VoidCallback onTap;
 
@@ -1094,134 +1236,171 @@ class _MealSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSubActive = subscription?.status == SubscriptionStatus.active;
 
-    return Material(
-      color: AppColors.primaryTint,
-      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-        child: Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-            border: Border.all(color: AppColors.primaryFixed),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Material(
+          color: AppColors.primaryFixed.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.primaryFixed.withValues(alpha: 0.55),
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: AppColors.cardShadow,
+                    blurRadius: 10,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Icon(
-                        Icons.restaurant_menu_rounded,
-                        size: 18,
-                        color: AppColors.primaryDark,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.restaurant_menu_rounded,
+                              size: 18,
+                              color: AppColors.primaryDark,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'TODAY\'S ${mealType.displayName.toUpperCase()}',
+                                style: AppTheme.labelSmall.copyWith(
+                                  color: AppColors.primaryDark,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'TODAY\'S ${mealType.displayName.toUpperCase()}',
-                        style: AppTheme.labelSmall.copyWith(
-                          color: AppColors.primaryDark,
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardSurface.withValues(alpha: 0.90),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.chipRadius),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: AppColors.cardShadow,
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: isSubActive
+                                    ? AppColors.success
+                                    : AppColors.success,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isSubActive ? 'Plan Active' : 'Cooked Fresh',
+                              style: AppTheme.labelSmall.copyWith(
+                                color: AppColors.success,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.chipRadius),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: isSubActive
-                                ? AppColors.success
-                                : AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isSubActive
-                              ? 'Plan Active'
-                              : 'Cooked Fresh',
-                          style: AppTheme.labelSmall.copyWith(
-                            color: isSubActive
-                                ? AppColors.success
-                                : AppColors.primaryDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SummaryMiniTile(
-                      label: 'Energy',
-                      value: '$totalKcal',
-                      unit: 'kcal',
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _SummaryMiniTile(
-                      label: 'Protein',
-                      value: '$totalProtein',
-                      unit: 'g',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.eco_outlined,
-                        size: 15,
-                        color: AppColors.primaryDark,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        'Balanced PG hostel meal',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
-                      Text(
-                        'Macro Split',
-                        style: AppTheme.caption.copyWith(
-                          color: AppColors.primaryDark,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: _SummaryMiniTile(
+                          label: 'Energy',
+                          value: '$totalKcal',
+                          unit: 'kcal',
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 14,
-                        color: AppColors.primaryDark,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _SummaryMiniTile(
+                          label: 'Protein',
+                          value: '$totalProtein',
+                          unit: 'g',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _SummaryMiniTile(
+                          label: 'Nutrient',
+                          value: avgNutrientRate.toStringAsFixed(1),
+                          unit: '/10',
+                          valueColor: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.eco_outlined,
+                            size: 15,
+                            color: AppColors.primaryDark,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Balanced PG hostel meal',
+                            style: AppTheme.caption.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Text(
+                            'Macro Split',
+                            style: AppTheme.caption.copyWith(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 14,
+                            color: AppColors.primaryDark,
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1234,24 +1413,32 @@ class _SummaryMiniTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
+    this.valueColor,
   });
 
   final String label;
   final String value;
   final String unit;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.cardSurface.withValues(alpha: 0.85),
+        color: AppColors.cardSurface.withValues(alpha: 0.84),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTheme.caption),
+          Text(
+            label,
+            style: AppTheme.caption.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -1260,10 +1447,16 @@ class _SummaryMiniTile extends StatelessWidget {
                 value,
                 style: AppTheme.sectionHeading.copyWith(
                   fontWeight: FontWeight.w700,
+                  color: valueColor ?? AppColors.textPrimary,
                 ),
               ),
               const SizedBox(width: 2),
-              Text(unit, style: AppTheme.labelSmall),
+              Text(
+                unit,
+                style: AppTheme.labelSmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ],
           ),
         ],
@@ -1286,10 +1479,10 @@ class _DeliveryReminderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
@@ -1303,7 +1496,7 @@ class _DeliveryReminderCard extends StatelessWidget {
             child: const Icon(
               Icons.delivery_dining_rounded,
               size: 18,
-              color: AppColors.textPrimary,
+              color: Color(0xFF271900),
             ),
           ),
           const SizedBox(width: 10),
@@ -1325,13 +1518,29 @@ class _DeliveryReminderCard extends StatelessWidget {
               ],
             ),
           ),
-          TextButton(
-            onPressed: onChangeTap,
-            child: Text(
-              'Change',
-              style: AppTheme.caption.copyWith(
-                color: AppColors.primaryDark,
-                fontWeight: FontWeight.w600,
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: onChangeTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.cardSurface,
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: const [
+                  BoxShadow(
+                    color: AppColors.cardShadow,
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: Text(
+                'Modify',
+                style: AppTheme.labelSmall.copyWith(
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -1479,15 +1688,15 @@ class _AddressRequiredCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.primaryTint,
-      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.primaryFixed),
-            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
             children: [
@@ -1532,7 +1741,8 @@ class _OrderDeadlineBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Order deadline for ${mealType.displayName}: $deadlineLabel, $countdown',
+      label:
+          'Order deadline for ${mealType.displayName}: $deadlineLabel, $countdown',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
@@ -1541,7 +1751,11 @@ class _OrderDeadlineBanner extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.schedule_outlined, size: 18, color: AppColors.primaryDark),
+            const Icon(
+              Icons.schedule_outlined,
+              size: 18,
+              color: AppColors.primaryDark,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -1549,7 +1763,10 @@ class _OrderDeadlineBanner extends StatelessWidget {
                 style: AppTheme.body.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-            Text(countdown, style: AppTheme.caption.copyWith(color: AppColors.primaryDark)),
+            Text(
+              countdown,
+              style: AppTheme.caption.copyWith(color: AppColors.primaryDark),
+            ),
           ],
         ),
       ),
