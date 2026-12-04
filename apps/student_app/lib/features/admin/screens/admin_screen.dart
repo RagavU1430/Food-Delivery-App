@@ -101,8 +101,8 @@ class AdminScreen extends ConsumerWidget {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.errorContainer.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(10),
+                      color: AppColors.errorContainer.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: AppColors.error.withValues(alpha: 0.4),
                       ),
@@ -139,8 +139,9 @@ class AdminScreen extends ConsumerWidget {
                 margin: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.screenPadding,
                 ),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainer,
+                  color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: TabBar(
@@ -150,12 +151,22 @@ class AdminScreen extends ConsumerWidget {
                   dividerColor: Colors.transparent,
                   indicator: BoxDecoration(
                     color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppColors.cardShadow,
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
                   labelColor: AppColors.textPrimary,
                   unselectedLabelColor: AppColors.textSecondary,
                   labelStyle: AppTheme.caption.copyWith(
                     fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: AppTheme.caption.copyWith(
+                    fontWeight: FontWeight.w500,
                   ),
                   tabs: const [
                     Tab(text: 'Overview'),
@@ -316,12 +327,112 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
         .fold<int>(0, (sum, o) => sum + o.order.total);
     final adminCount =
         s.users.where((u) => u.role == UserRole.admin).length;
+    final planRatio = s.subscriptions.isEmpty
+        ? 0.0
+        : (activeSubs / s.subscriptions.length).clamp(0.0, 1.0);
 
     return RefreshIndicator(
       onRefresh: () => ref.read(adminControllerProvider.notifier).refresh(),
       child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.screenPadding),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenPadding,
+          AppSpacing.xs,
+          AppSpacing.screenPadding,
+          AppSpacing.lg,
+        ),
         children: [
+          // Stitch Kitchen Shift Status Banner
+          _StitchCard(
+            padding: const EdgeInsets.all(14),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 10,
+              spacing: 10,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: AppColors.success,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.successLight.withValues(alpha: 0.6),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('Kitchen Active', style: AppTheme.cardTitle),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.chipRadius,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.account_balance_wallet_rounded,
+                            size: 14,
+                            color: AppColors.primaryDark,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '₹$confirmedRevenue',
+                            style: AppTheme.labelSmall.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textPrimary,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(0, 34),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: () => _generateOrders(today, 'today'),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                      label: Text(
+                        'Run Today',
+                        style: AppTheme.caption.copyWith(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 2x2 Key Ops KPI Grid
           Row(
             children: [
               Expanded(
@@ -329,6 +440,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                   label: 'Total Users',
                   value: '${s.users.length}',
                   subtitle: '$adminCount admin(s)',
+                  badgeText: '$adminCount Admin',
                   icon: Icons.group_rounded,
                 ),
               ),
@@ -338,6 +450,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                   label: 'Active Plans',
                   value: '$activeSubs',
                   subtitle: 'of ${s.subscriptions.length} total',
+                  progress: planRatio,
                   icon: Icons.autorenew_rounded,
                 ),
               ),
@@ -365,14 +478,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(color: AppColors.border),
-            ),
+          const SizedBox(height: 12),
+
+          // Daily Kitchen Order Run Card
+          _StitchCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -405,14 +514,10 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(color: AppColors.border),
-            ),
+          const SizedBox(height: 12),
+
+          // Platform Settings Card
+          _StitchCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -579,11 +684,15 @@ class _MenuTabState extends ConsumerState<_MenuTab> {
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.textPrimary,
-                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(0, 38),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 onPressed: () => _openItemEditor(),
                 icon: const Icon(Icons.add_rounded, size: 18),
@@ -594,18 +703,18 @@ class _MenuTabState extends ConsumerState<_MenuTab> {
         ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.xs,
+              AppSpacing.screenPadding,
+              AppSpacing.lg,
+            ),
             itemCount: items.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (_, i) {
               final item = items[i];
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  border: Border.all(color: AppColors.border),
-                ),
+              return _StitchCard(
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -616,13 +725,24 @@ class _MenuTabState extends ConsumerState<_MenuTab> {
                         Expanded(
                           child: Text(item.name, style: AppTheme.cardTitle),
                         ),
-                        Text(
-                          '₹${item.price}',
-                          style: AppTheme.cardTitle.copyWith(
-                            color: AppColors.primaryDark,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryTint,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '₹${item.price}',
+                            style: AppTheme.caption.copyWith(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Switch(
                           value: item.isAvailable,
                           activeThumbColor: AppColors.primaryDark,
@@ -876,6 +996,20 @@ class _OrdersAndSubsTabState extends ConsumerState<_OrdersAndSubsTab> {
   int _section = 0; // 0 = Orders, 1 = Subscriptions
   MealOrderStatus? _statusFilter;
 
+  Color _orderStatusColor(MealOrderStatus status) => switch (status) {
+        MealOrderStatus.delivered => AppColors.success,
+        MealOrderStatus.dispatched => AppColors.primaryDark,
+        MealOrderStatus.confirmed => AppColors.primaryDark,
+        MealOrderStatus.scheduled => AppColors.primary,
+        MealOrderStatus.cancelled || MealOrderStatus.failed => AppColors.error,
+      };
+
+  Color _subStatusColor(SubscriptionStatus status) => switch (status) {
+        SubscriptionStatus.active => AppColors.success,
+        SubscriptionStatus.paused => AppColors.primaryDark,
+        SubscriptionStatus.cancelled => AppColors.error,
+      };
+
   @override
   Widget build(BuildContext context) {
     final orders = _statusFilter == null
@@ -892,24 +1026,31 @@ class _OrdersAndSubsTabState extends ConsumerState<_OrdersAndSubsTab> {
             horizontal: AppSpacing.screenPadding,
             vertical: 4,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _FilterPill(
-                  label: 'Daily Orders (${widget.snapshot.orders.length})',
-                  selected: _section == 0,
-                  onTap: () => setState(() => _section = 0),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SegmentButton(
+                    label: 'Daily Orders (${widget.snapshot.orders.length})',
+                    selected: _section == 0,
+                    onTap: () => setState(() => _section = 0),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _FilterPill(
-                  label: 'Subscriptions (${subs.length})',
-                  selected: _section == 1,
-                  onTap: () => setState(() => _section = 1),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _SegmentButton(
+                    label: 'Subscriptions (${subs.length})',
+                    selected: _section == 1,
+                    onTap: () => setState(() => _section = 1),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         if (_section == 0)
@@ -943,60 +1084,74 @@ class _OrdersAndSubsTabState extends ConsumerState<_OrdersAndSubsTab> {
         Expanded(
           child: _section == 0
               ? ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenPadding,
+                    AppSpacing.xs,
+                    AppSpacing.screenPadding,
+                    AppSpacing.lg,
+                  ),
                   itemCount: orders.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (_, i) {
                     final view = orders[i];
                     final o = view.order;
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardSurface,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.cardRadius),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    final statusColor = _orderStatusColor(o.status);
+                    return _StitchCard(
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '${o.mealType.displayName}: ${o.itemName}',
                                   style: AppTheme.cardTitle,
                                 ),
                               ),
-                              _StatusBadge(label: o.status.displayName),
+                              _StatusBadge(
+                                label: o.status.displayName,
+                                color: statusColor,
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
                           Text(
                             '${view.userName} (${view.userPhone}) • ₹${o.total} • ${o.orderDate.year}-${o.orderDate.month.toString().padLeft(2, '0')}-${o.orderDate.day.toString().padLeft(2, '0')}',
                             style: AppTheme.caption,
                           ),
-                          if (view.addressSummary != null)
+                          if (view.addressSummary != null) ...[
+                            const SizedBox(height: 2),
                             Text(
                               'Deliver to: ${view.addressSummary}',
                               style: AppTheme.caption,
                             ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              if (o.status == MealOrderStatus.confirmed)
-                                OutlinedButton(
-                                  onPressed: () => ref
-                                      .read(adminControllerProvider.notifier)
-                                      .updateOrderStatus(
-                                        o.id,
-                                        MealOrderStatus.delivered,
-                                      ),
-                                  child: const Text('Mark Delivered'),
-                                ),
-                              if (o.status == MealOrderStatus.scheduled ||
-                                  o.status == MealOrderStatus.confirmed)
+                          ],
+                          if (o.status == MealOrderStatus.confirmed ||
+                              o.status == MealOrderStatus.scheduled) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                if (o.status == MealOrderStatus.confirmed)
+                                  OutlinedButton(
+                                    onPressed: () => ref
+                                        .read(adminControllerProvider.notifier)
+                                        .updateOrderStatus(
+                                          o.id,
+                                          MealOrderStatus.delivered,
+                                        ),
+                                    child: const Text('Mark Delivered'),
+                                  ),
                                 TextButton(
                                   onPressed: () => ref
                                       .read(adminControllerProvider.notifier)
@@ -1009,43 +1164,56 @@ class _OrdersAndSubsTabState extends ConsumerState<_OrdersAndSubsTab> {
                                     style: TextStyle(color: AppColors.error),
                                   ),
                                 ),
-                            ],
-                          ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     );
                   },
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.screenPadding,
+                    AppSpacing.xs,
+                    AppSpacing.screenPadding,
+                    AppSpacing.lg,
+                  ),
                   itemCount: subs.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (_, i) {
                     final view = subs[i];
                     final s = view.subscription;
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardSurface,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.cardRadius),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    final statusColor = _subStatusColor(s.status);
+                    return _StitchCard(
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '${s.mealType.displayName} • ${s.itemName}',
                                   style: AppTheme.cardTitle,
                                 ),
                               ),
-                              _StatusBadge(label: s.status.displayName),
+                              _StatusBadge(
+                                label: s.status.displayName,
+                                color: statusColor,
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
                           Text(
                             '${view.userName} (${view.userPhone}) • ₹${s.dailyPrice}/day',
                             style: AppTheme.caption,
@@ -1212,7 +1380,12 @@ class _UsersAndWalletsTabState extends ConsumerState<_UsersAndWalletsTab> {
         .toList();
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        AppSpacing.xs,
+        AppSpacing.screenPadding,
+        AppSpacing.lg,
+      ),
       children: [
         TextField(
           onChanged: (v) => setState(() => _query = v),
@@ -1228,25 +1401,56 @@ class _UsersAndWalletsTabState extends ConsumerState<_UsersAndWalletsTab> {
         ),
         if (pendingPayments.isNotEmpty) ...[
           const SizedBox(height: 14),
-          Text('Pending Recharge Approvals', style: AppTheme.cardTitle),
-          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text('Pending Recharge Approvals', style: AppTheme.cardTitle),
+              const SizedBox(width: 8),
+              _StatusBadge(
+                label: '${pendingPayments.length} Pending',
+                color: AppColors.primaryDark,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           ...pendingPayments.map(
-            (p) => Card(
-              color: AppColors.cardSurface,
-              child: ListTile(
-                title: Text('${p.userName} • ₹${p.payment.amount}'),
-                subtitle: Text(
-                  '${p.userPhone} • ${p.payment.method.displayName}',
+            (p) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _StitchCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
                 ),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.textPrimary,
-                  ),
-                  onPressed: () => ref
-                      .read(adminControllerProvider.notifier)
-                      .approvePayment(p.payment.id),
-                  child: const Text('Credit'),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${p.userName} • ₹${p.payment.amount}',
+                            style: AppTheme.cardTitle,
+                          ),
+                          Text(
+                            '${p.userPhone} • ${p.payment.method.displayName}',
+                            style: AppTheme.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textPrimary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () => ref
+                          .read(adminControllerProvider.notifier)
+                          .approvePayment(p.payment.id),
+                      child: const Text('Credit'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1256,77 +1460,103 @@ class _UsersAndWalletsTabState extends ConsumerState<_UsersAndWalletsTab> {
         Text('Users & Wallets (${users.length})', style: AppTheme.cardTitle),
         const SizedBox(height: 8),
         ...users.map(
-          (u) => Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          (u) {
+            final initials = u.name.trim().isNotEmpty
+                ? u.name.trim()[0].toUpperCase()
+                : 'U';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _StitchCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(u.name, style: AppTheme.cardTitle),
-                          Text(u.phone, style: AppTheme.caption),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '₹${u.balance}',
-                      style: AppTheme.sectionHeading.copyWith(
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    _StatusBadge(label: u.role.name.toUpperCase()),
-                    const SizedBox(width: 6),
-                    _StatusBadge(label: u.isActive ? 'ACTIVE' : 'SUSPENDED'),
-                    const SizedBox(width: 6),
-                    Text('${u.activeSubscriptions} active plans',
-                        style: AppTheme.caption),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _openAdjustWalletDialog(u),
-                      icon: const Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 16,
-                      ),
-                      label: const Text('Adjust Wallet'),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () => ref
-                          .read(adminControllerProvider.notifier)
-                          .toggleUserActive(u.id, !u.isActive),
-                      child: Text(
-                        u.isActive ? 'Suspend' : 'Reactivate',
-                        style: TextStyle(
-                          color: u.isActive
-                              ? AppColors.error
-                              : AppColors.success,
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            initials,
+                            style: AppTheme.caption.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(u.name, style: AppTheme.cardTitle),
+                              Text(u.phone, style: AppTheme.caption),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '₹${u.balance}',
+                          style: AppTheme.sectionHeading.copyWith(
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _StatusBadge(label: u.role.name.toUpperCase()),
+                        _StatusBadge(
+                          label: u.isActive ? 'ACTIVE' : 'SUSPENDED',
+                          color:
+                              u.isActive ? AppColors.success : AppColors.error,
+                        ),
+                        Text(
+                          '${u.activeSubscriptions} active plans',
+                          style: AppTheme.caption,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openAdjustWalletDialog(u),
+                          icon: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Adjust Wallet'),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => ref
+                              .read(adminControllerProvider.notifier)
+                              .toggleUserActive(u.id, !u.isActive),
+                          child: Text(
+                            u.isActive ? 'Suspend' : 'Reactivate',
+                            style: TextStyle(
+                              color: u.isActive
+                                  ? AppColors.error
+                                  : AppColors.success,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -1388,7 +1618,12 @@ class _AdminsAccessTabState extends ConsumerState<_AdminsAccessTab> {
     final s = widget.snapshot;
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenPadding,
+        AppSpacing.xs,
+        AppSpacing.screenPadding,
+        AppSpacing.lg,
+      ),
       children: [
         Container(
           padding: const EdgeInsets.all(12),
@@ -1414,14 +1649,8 @@ class _AdminsAccessTabState extends ConsumerState<_AdminsAccessTab> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: AppColors.cardSurface,
-            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-            border: Border.all(color: AppColors.border),
-          ),
+        const SizedBox(height: 12),
+        _StitchCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1451,109 +1680,138 @@ class _AdminsAccessTabState extends ConsumerState<_AdminsAccessTab> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: 14),
         Text(
           'Authorized Admin Numbers (${s.allowlist.length})',
           style: AppTheme.cardTitle,
         ),
         const SizedBox(height: 8),
         ...s.allowlist.map(
-          (entry) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: AppColors.primaryDark,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(entry.phone, style: AppTheme.cardTitle),
-                      if (entry.note.isNotEmpty)
-                        Text(entry.note, style: AppTheme.caption),
-                    ],
+          (entry) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _StitchCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: AppColors.primaryDark,
                   ),
-                ),
-                if (entry.isRoot)
-                  const _StatusBadge(label: 'ROOT ADMIN')
-                else
-                  TextButton(
-                    onPressed: () => ref
-                        .read(adminControllerProvider.notifier)
-                        .removeAdminPhone(entry.phone),
-                    child: const Text(
-                      'Revoke',
-                      style: TextStyle(color: AppColors.error),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.phone, style: AppTheme.cardTitle),
+                        if (entry.note.isNotEmpty)
+                          Text(entry.note, style: AppTheme.caption),
+                      ],
                     ),
                   ),
-              ],
+                  if (entry.isRoot)
+                    const _StatusBadge(label: 'ROOT ADMIN')
+                  else
+                    TextButton(
+                      onPressed: () => ref
+                          .read(adminControllerProvider.notifier)
+                          .removeAdminPhone(entry.phone),
+                      child: const Text(
+                        'Revoke',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: 14),
         Text(
           'Registered Accounts Role Control (${s.users.length})',
           style: AppTheme.cardTitle,
         ),
         const SizedBox(height: 8),
         ...s.users.map(
-          (u) => Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(u.name, style: AppTheme.body.copyWith(fontWeight: FontWeight.w600)),
-                      Text(u.phone, style: AppTheme.caption),
-                    ],
-                  ),
-                ),
-                if (u.isRootAdmin)
-                  const _StatusBadge(label: 'ROOT ADMIN')
-                else if (u.id == widget.currentUserId)
-                  const _StatusBadge(label: 'YOU (ADMIN)')
-                else
-                  DropdownButton<UserRole>(
-                    value: u.role,
-                    underline: const SizedBox.shrink(),
-                    items: UserRole.values
-                        .map(
-                          (r) => DropdownMenuItem(
-                            value: r,
-                            child: Text(r.name.toUpperCase()),
+          (u) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _StitchCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          u.name,
+                          style: AppTheme.body.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (nextRole) {
-                      if (nextRole != null && nextRole != u.role) {
-                        ref
-                            .read(adminControllerProvider.notifier)
-                            .setUserRole(u.id, nextRole);
-                      }
-                    },
+                        ),
+                        Text(u.phone, style: AppTheme.caption),
+                      ],
+                    ),
                   ),
-              ],
+                  if (u.isRootAdmin)
+                    const _StatusBadge(label: 'ROOT ADMIN')
+                  else if (u.id == widget.currentUserId)
+                    const _StatusBadge(label: 'YOU (ADMIN)')
+                  else
+                    DropdownButton<UserRole>(
+                      value: u.role,
+                      underline: const SizedBox.shrink(),
+                      items: UserRole.values
+                          .map(
+                            (r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(r.name.toUpperCase()),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (nextRole) {
+                        if (nextRole != null && nextRole != u.role) {
+                          ref
+                              .read(adminControllerProvider.notifier)
+                              .setUserRole(u.id, nextRole);
+                        }
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StitchCard extends StatelessWidget {
+  const _StitchCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.sm),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.cardShadow,
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 }
@@ -1564,36 +1822,110 @@ class _StatCard extends StatelessWidget {
     required this.value,
     required this.subtitle,
     required this.icon,
+    this.badgeText,
+    this.progress,
   });
 
   final String label;
   final String value;
   final String subtitle;
   final IconData icon;
+  final String? badgeText;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-        border: Border.all(color: AppColors.border),
-      ),
+    return _StitchCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: AppColors.primaryDark),
-              const SizedBox(width: 6),
-              Expanded(child: Text(label, style: AppTheme.caption)),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTheme.labelSmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              if (badgeText != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryFixed,
+                    borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: AppTheme.labelSmall.copyWith(
+                      color: AppColors.primaryDark,
+                      fontSize: 10,
+                    ),
+                  ),
+                )
+              else
+                Icon(icon, size: 16, color: AppColors.primaryDark),
             ],
           ),
           const SizedBox(height: 6),
           Text(value, style: AppTheme.screenTitle),
+          const SizedBox(height: 2),
           Text(subtitle, style: AppTheme.labelSmall),
+          if (progress != null) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 5,
+                backgroundColor: AppColors.surfaceContainerHigh,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppColors.primary,
+                ),
+              ),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _SegmentButton extends StatelessWidget {
+  const _SegmentButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: AppTheme.caption.copyWith(
+            color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
       ),
     );
   }
@@ -1638,23 +1970,31 @@ class _FilterPill extends StatelessWidget {
 }
 
 class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.label});
+  const _StatusBadge({required this.label, this.color});
 
   final String label;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final badgeColor = color ?? AppColors.primaryDark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.primaryTint,
+        color: color != null
+            ? badgeColor.withValues(alpha: 0.12)
+            : AppColors.primaryTint,
         borderRadius: BorderRadius.circular(AppSpacing.chipRadius),
-        border: Border.all(color: AppColors.primaryFixed),
+        border: Border.all(
+          color: color != null
+              ? badgeColor.withValues(alpha: 0.35)
+              : AppColors.primaryFixed,
+        ),
       ),
       child: Text(
         label,
         style: AppTheme.labelSmall.copyWith(
-          color: AppColors.primaryDark,
+          color: badgeColor,
           fontSize: 10,
         ),
       ),
